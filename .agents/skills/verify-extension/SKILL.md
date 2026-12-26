@@ -33,6 +33,11 @@ container of its own, so several worktrees can use it at once. At most two runs 
 of them; a run that says `Waiting` continues by itself. `drive.mjs` is what runs inside the container. It refuses to run
 on macOS; don't look for a way around that.
 
+A run marked `????` is **unknown**: the kernel ended a process of its browser because the memory ran out, so neither a pass
+nor a failure says anything. Run it again. A container gets at most 3.5 GB for each job, and a run needs up to 1.3 GB; one
+that hits the limit twice is a finding of its own. In a scenario, quit a Firefox that you started yourself with
+`Services.startup.quit`, not with Puppeteer's `browser.close()`, which starts a process for every unloaded tab.
+
 | Option | Use |
 | --- | --- |
 | `--extension DIR` | Load another checkout's `extension/` (a PR worktree, or a `baseline` dir). `report.json` records which folder was loaded — check it. |

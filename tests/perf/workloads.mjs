@@ -186,6 +186,23 @@ async function memory(session, hostUrlPart) {
   return JSON.parse(raw);
 }
 
+/**
+ * Waits until an auto-save has stored all `count` tabs of the context. It comes about half a second after the last tab, or
+ * some seconds later on a slow machine, and what is stored before it is up to 30% smaller (#443).
+ */
+async function waitForSave(page, contextId, count) {
+  const deadline = Date.now() + 60000;
+  for (;;) {
+    const saved = await page.evaluate(
+      async id => (await browser.storage.local.get("contexts.v1"))["contexts.v1"][id].tabs.length,
+      contextId,
+    );
+    if (saved >= count) return;
+    if (Date.now() > deadline) throw new Error(`Only ${saved} of ${count} tabs were saved`);
+    await sleep(100);
+  }
+}
+
 async function storageBytes(page) {
   return page.evaluate(
     async () => new TextEncoder().encode(JSON.stringify(await browser.storage.local.get(null))).length,
@@ -370,6 +387,7 @@ export async function runWorkloads(session, {size, repeats, record, log}) {
   const hostUrl = session.url("sidebar.html?perf-host");
   const fullSize = size + 1;
   const hostTabId = await openHost(sidebar, contextWindow, hostUrl, fullSize);
+  await waitForSave(sidebar, context.id, fullSize);
   await sleep(1000);
 
   const used = await memory(session, "sidebar.html?perf-host");

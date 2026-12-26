@@ -14,6 +14,8 @@
   <script src="i18n.js" defer></script>
   <script src="context-order.js" defer></script>
   <script src="dialog-focus.js" defer></script>
+  <script src="drafts.js" defer></script>
+  <script src="draft-line.js" defer></script>
   <script src="tab-links.js" defer></script>
   <script src="note-links.js" defer></script>
   <script src="tab-actions.js" defer></script>
@@ -21,8 +23,10 @@
   <script src="tab-age.js" defer></script>
   <script src="tab-audio.js" defer></script>
   <script src="tab-failed.js" defer></script>
+  <script src="park-loss.js" defer></script>
   <script src="container-marks.js" defer></script>
   <script src="split-view.js" defer></script>
+  <script src="site-icons.js" defer></script>
   <script src="appearance-preferences.js" defer></script>
   <script src="park-preference.js" defer></script>
   <script src="tab-preferences.js" defer></script>
@@ -71,6 +75,7 @@
       <button id="toggle-closed" class="chip" type="button" aria-pressed="false"><span data-i18n="paletteSourceClosed"></span> <span id="key-closed" aria-hidden="true" hidden></span></button>
     </div>
     <p id="status" role="status" data-i18n="loading"></p>
+    <p id="draft-status" class="spoken-only" role="status"></p>
     <div id="footer-end">
       <div id="key-hints" aria-hidden="true"></div>
       <button id="settings" class="icon" type="button" data-i18n-aria-label="settingsTitle" data-i18n-title="settingsTitle">
@@ -78,8 +83,9 @@
       </button>
     </div>
   </footer>
-  <dialog id="park-dialog" aria-labelledby="park-title">
+  <dialog id="park-dialog" aria-labelledby="park-title" aria-describedby="park-loss park-description">
     <h2 id="park-title"></h2>
+    <div id="park-loss" class="park-loss" hidden></div>
     <p id="park-description"></p>
     <form method="dialog">
       <button value="cancel" data-i18n="cancel" autofocus></button>

@@ -101,6 +101,7 @@ function readNewTabNode(tab, openedBefore = id => id < tab.id) {
   const isMaybeCopy = tab.url === "about:blank" && tab.openerTabId === undefined && tab.status === "loading";
   if (isMaybeCopy) undecidedTabs.add(tab.id);
   const openedAt = Date.now();
+  const beside = isMaybeCopy ? idsBeside(tab) : undefined;
   const ask = async () => {
     for (let asked = 0; asked < (isMaybeCopy ? COPY_READS : 1); asked++) if (await askTabNode(tab)) return;
     if (!isMaybeCopy) return;
@@ -119,7 +120,7 @@ function readNewTabNode(tab, openedBefore = id => id < tab.id) {
     undecidedTabs.delete(tab.id);
     // A copy gets its own ID at once. By the time its turn in the queue comes, the other tab can have moved, closed or
     // come back, and the copy can have been copied.
-    const source = isMaybeCopy ? sameNodeBeside(tab.id, openedBefore) : undefined;
+    const source = isMaybeCopy ? sameNodeBeside(tab.id, beside, openedBefore) : undefined;
     if (source === undefined) return;
     copySources.set(tab.id, source);
     await writeTabNode(tab.id, copiedNode(cachedTabNode(tab.id), openedAt));
@@ -129,13 +130,19 @@ function readNewTabNode(tab, openedBefore = id => id < tab.id) {
   firstReads.set(tab.id, read);
 }
 
-// The older open tab in the tab's window that has the same stable ID. A tab of a window that came back can have the ID of
-// one in another window, and is no copy of it.
-function sameNodeBeside(tabId, openedBefore) {
-  const {value: own, windowId: ownWindowId} = tabNodeCache.get(tabId);
-  if (!own.id) return;
-  for (const [other, {value, windowId}] of tabNodeCache) {
-    if (other === tabId || value?.id !== own.id || windowId !== ownWindowId) continue;
+// The other tabs in the window of a tab that opens: native ID -> stable ID, as far as the cache knows.
+function idsBeside(tab) {
+  const others = [...tabNodeCache].filter(([id, {windowId}]) => id !== tab.id && windowId === tab.windowId);
+  return new Map(others.map(([id, {value}]) => [id, value?.id]));
+}
+
+// The older tab that has the same stable ID and was `beside` the tab when that opened. It can have moved or closed before
+// Firefox answered. A tab of a window that came back can have the ID of one in another window, and is no copy of it.
+function sameNodeBeside(tabId, beside, openedBefore) {
+  const {id: own} = cachedTabNode(tabId);
+  if (!own) return;
+  for (const [other, id] of beside) {
+    if (id !== own && cachedTabNode(other)?.id !== own) continue;
     // A copy whose turn has not come opened just now too, but its ID is its own.
     if (openedBefore(other) || copySources.has(other)) return other;
   }

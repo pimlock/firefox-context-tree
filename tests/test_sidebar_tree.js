@@ -9,6 +9,7 @@ const {test} = require("node:test");
 const vm = require("node:vm");
 const {settle} = require("./helpers/firefox");
 const {fakeI18n} = require("./helpers/i18n");
+const {sessionStorage} = require("./helpers/session-storage");
 
 function matches(node, selector) {
   if (selector.includes(",")) return selector.split(",").some(part => matches(node, part));
@@ -314,6 +315,7 @@ function sidebar({
         },
       },
       local: {get: async () => ({...stored})},
+      session: sessionStorage(),
     },
     windows: {
       onRemoved: events.onRemoved,
@@ -378,9 +380,9 @@ function sidebar({
   const run = code => vm.runInContext(code, context);
   const tree = document.getElementById("tree");
   const main = tree.parentElement;
-  const changeStorage = async changes => {
-    for (const [key, {newValue}] of Object.entries(changes)) stored[key] = newValue;
-    for (const listener of storageListeners) listener(changes, "local");
+  const changeStorage = async (changes, area = "local") => {
+    if (area === "local") for (const [key, {newValue}] of Object.entries(changes)) stored[key] = newValue;
+    for (const listener of storageListeners) listener(changes, area);
     await new Promise(resolve => setImmediate(resolve));
   };
   const announce = message =>
@@ -494,7 +496,7 @@ test("pinned shortcuts include collapsed descendants and track the active tab", 
   const tabs = makeTabs(5);
   tabs[0].folded = true;
   tabs[1].pinned = true;
-  tabs[1].favIconUrl = "https://example.com/favicon.ico";
+  tabs[1].favIconUrl = "data:image/png;base64,AA==";
   run(`renderTree(${JSON.stringify(tabs)})`);
   const section = document.getElementById("pinned-tabs");
   const shortcuts = document.getElementById("pinned-shortcuts");
@@ -510,7 +512,7 @@ test("pinned shortcuts include collapsed descendants and track the active tab", 
   assert.equal(shortcuts.firstChild, button);
   assert.equal(button.getAttribute("aria-current"), "true");
   tabs[0].folded = false;
-  tabs[1].favIconUrl = "https://example.com/updated.ico";
+  tabs[1].favIconUrl = "data:image/png;base64,BB==";
   run(`refreshTree(${JSON.stringify(tabs)})`);
   const pinnedRow = treeItems(tree)[1].querySelector(".tab");
   assert.equal(pinnedRow.firstChild.className, "pin-icon");
@@ -520,6 +522,27 @@ test("pinned shortcuts include collapsed descendants and track the active tab", 
   tabs[1].pinned = false;
   run(`refreshTree(${JSON.stringify(tabs)})`);
   assert.equal(section.hidden, true);
+});
+
+test("the sidebar shows embedded site icons, and asks no site for one (#450)", () => {
+  const {run, document, tree} = sidebar();
+  const tabs = makeTabs(3);
+  tabs[0].pinned = true;
+  for (const address of ["http://example.com/a.ico", "https://example.com/a.ico", "HTTPS://example.com/a.ico"]) {
+    for (const tab of tabs) tab.favIconUrl = address;
+    run(`renderTree(${JSON.stringify(tabs)})`);
+    for (const place of [tree, document.getElementById("pinned-shortcuts")]) {
+      assert.equal(place.querySelectorAll("img").length, 0, address);
+      assert.equal(place.querySelector(".site-initial").textContent, "E", "the letter stands in for it");
+    }
+  }
+  tabs[1].favIconUrl = "data:image/png;base64,AA==";
+  tabs[2].favIconUrl = "moz-extension://1/icon.svg";
+  run(`renderTree(${JSON.stringify(tabs)})`);
+  assert.deepEqual(
+    tree.querySelectorAll("img").map(image => image.src),
+    [tabs[1].favIconUrl, tabs[2].favIconUrl],
+  );
 });
 
 test("the row menu pins and duplicates, the pinned shortcut menu unpins, and New tab opens Firefox's new tab page", async () => {
@@ -1424,6 +1447,19 @@ test("a sidebar message clears when the tab it describes changes elsewhere, and 
   assert.equal(status.textContent, "Could not reach the tab.");
 });
 
+test("typing a name or note elsewhere does not redraw the list (#460)", async () => {
+  let reads = 0;
+  const page = sidebar({replies: {"tree.get": () => makeTabs(++reads && 2)}});
+  page.run("windowId = 7");
+  const wait = () => new Promise(resolve => setTimeout(resolve, 150));
+  await page.changeStorage({"draft:note:tab:a": {newValue: {text: "x", saved: "", at: 1}}}, "session");
+  await wait();
+  assert.equal(reads, 0);
+  await page.changeStorage({other: {newValue: 1}});
+  await wait();
+  assert.equal(reads, 1);
+});
+
 test("a failed refresh says so until a later refresh works", async () => {
   let failing = true;
   const page = sidebar({
@@ -2080,6 +2116,158 @@ for (const [stored, asked] of [
     assert.equal(page.document.getElementById("status").textContent, "Parked “Work”.");
   });
 }
+
+const lostTabs = count => Array.from({length: count}, (_, i) => ({id: `x${i + 1}`, title: `Later ${i + 1}`}));
+for (const asks of [true, false]) {
+  test(`parking an older window names the saved tabs that would go, with Ask before parking ${asks ? "on" : "off"} (#423)`, async () => {
+    const page = sidebar({
+      contexts: [{id: "work", windowId: 7, name: "Work", drops: lostTabs(7)}],
+      stored: {"askBeforeParking.v1": asks},
+      replies: {"context.park": () => ({saved: true})},
+    });
+    const {dialog, answer} = parkDialog(page);
+    const get = id => page.document.getElementById(id);
+    page.run("windowId = 7");
+    await page.run("render()");
+    const parking = page.run("saveContext(true)");
+    await settle();
+    assert.equal(dialog.open, true);
+    assert.equal(get("park-title").textContent, "Park “Work”?");
+    assert.equal(get("park-loss").hidden, false);
+    assert.match(get("park-loss").textContent, /^7 saved tabs aren't open in this window\./);
+    assert.match(get("park-loss").textContent, /Later 1Later 2Later 3Later 4Later 5\+ 2 moreOpen these tabs$/);
+    assert.equal(get("park-description").hidden, !asks, "what parking does is only for those who want to be asked");
+    // The sidebar can be drawn again meanwhile, which disables its buttons.
+    await page.run("render()");
+    assert.equal(get("park").disabled, true);
+    await answer("cancel");
+    await parking;
+    assert.deepEqual(parked(page), []);
+    assert.equal(get("park").disabled, false, "it can be used again");
+    assert.equal(page.document.activeElement, get("park"));
+    const again = page.run("saveContext(true)");
+    await settle();
+    await answer("park");
+    await again;
+    assert.deepEqual(parked(page), [{windowId: 7, name: "Work", drops: lostTabs(7).map(tab => tab.id)}]);
+  });
+}
+
+test("the park question about one tab, and about an older window", async () => {
+  for (const [older, expected] of [
+    [false, /you cannot undo this\.Later 1Open this tab$/],
+    [true, /you cannot undo this\. Pages opened later in its other tabs are replaced too\.Later 1Open this tab$/],
+  ]) {
+    const page = sidebar({contexts: [{id: "work", windowId: 7, name: "Work", older, drops: lostTabs(1)}]});
+    const {answer} = parkDialog(page);
+    page.run("windowId = 7");
+    await page.run("render()");
+    const parking = page.run("saveContext(true)");
+    await settle();
+    assert.match(page.document.getElementById("park-loss").textContent, expected);
+    await answer("cancel");
+    await parking;
+  }
+});
+
+test("the Park button asks again when the background finds saved tabs to lose that the sidebar did not know (#423)", async () => {
+  const contexts = [{id: "work", windowId: 7, name: "Work", drops: []}];
+  const page = sidebar({
+    contexts,
+    stored: {"askBeforeParking.v1": false},
+    replies: {
+      "context.park": ({drops = []}) => {
+        contexts[0].drops = lostTabs(1);
+        if (!drops.length) throw Object.assign(new Error("1"), {code: "savedTabsNotOpen", params: ["1"]});
+        return {saved: true};
+      },
+    },
+  });
+  const {dialog, answer} = parkDialog(page);
+  page.run("windowId = 7");
+  await page.run("render()");
+  const parking = page.run("saveContext(true)");
+  await settle();
+  await settle();
+  assert.equal(dialog.open, true);
+  assert.match(page.document.getElementById("park-loss").textContent, /^1 saved tab isn't open in this window\./);
+  await answer("park");
+  await parking;
+  assert.deepEqual(parked(page).at(-1), {windowId: 7, name: "Work", drops: ["x1"]});
+  assert.equal(page.document.getElementById("status").textContent, "Parked “Work”.");
+});
+
+test("archiving an older window names the saved tabs that would go (#423)", async () => {
+  const page = sidebar({
+    contexts: [{id: "work", windowId: 7, name: "Work", note: "Plan", drops: lostTabs(2)}],
+    replies: {"context.archive": () => ({id: "work"})},
+  });
+  const get = id => page.document.getElementById(id);
+  const dialog = get("archive-dialog");
+  dialog.showModal = () => {
+    dialog.open = true;
+  };
+  dialog.close = () => {
+    dialog.open = false;
+  };
+  page.run("windowId = 7");
+  await page.run("render()");
+  page.run("showArchiveDialog()");
+  assert.match(
+    get("archive-loss").textContent,
+    /^2 saved tabs aren't open in this window\..*Later 1Later 2Open these tabs$/,
+  );
+  assert.equal(get("archive-note").value, "Plan");
+  await page.run("archiveThisContext()");
+  const sent = page.messages.filter(({method}) => method === "context.archive").map(({params}) => ({...params}));
+  assert.deepEqual(structuredClone(sent), [{windowId: 7, contextId: "work", note: "Plan", drops: ["x1", "x2"]}]);
+});
+
+test("renaming a context with the pencil changes only its name", async () => {
+  const page = sidebar({
+    contexts: [{id: "work", windowId: 7, name: "Work", drops: lostTabs(1)}],
+    replies: {"context.rename": ({name}) => ({id: "work", name})},
+  });
+  const get = id => page.document.getElementById(id);
+  page.run("windowId = 7");
+  await page.run("render()");
+  get("rename").onclick();
+  get("name").value = "Trip";
+  get("name").oninput();
+  await page.run("saveContext(false)");
+  const sent = page.messages.filter(({method}) => /^context\.(bind|rename|save)$/.test(method));
+  assert.deepEqual(structuredClone(sent.map(({method, params}) => [method, params])), [
+    ["context.rename", {windowId: 7, contextId: "work", name: "Trip"}],
+  ]);
+  assert.equal(get("status").textContent, "Saved “Trip”.");
+  assert.equal(get("name-form").hidden, true);
+});
+
+test("the park question can open the saved tabs instead (#457)", async () => {
+  const page = sidebar({
+    contexts: [{id: "work", windowId: 7, name: "Work", drops: lostTabs(2)}],
+    replies: {"context.open-missing": () => ({opened: 2})},
+  });
+  const {dialog} = parkDialog(page);
+  dialog.close = value => {
+    dialog.open = false;
+    dialog.returnValue = value;
+    dialog.onclose();
+  };
+  page.run("windowId = 7");
+  await page.run("render()");
+  const parking = page.run("saveContext(true)");
+  await settle();
+  const button = page.document.getElementById("park-loss").querySelector("button");
+  assert.equal(button.textContent, "Open these tabs");
+  await button.onclick();
+  await parking;
+  await settle();
+  assert.deepEqual(parked(page), []);
+  const sent = page.messages.filter(({method}) => method === "context.open-missing");
+  assert.deepEqual(structuredClone(sent.map(({params}) => params)), [{windowId: 7}]);
+  assert.equal(page.document.getElementById("status").textContent, "Opened 2 saved tabs.");
+});
 
 test("in an unnamed window the Park button asks for a name, then confirms and parks under it (#112)", async () => {
   const page = sidebar({contexts: [], replies: {"context.park": () => ({saved: true})}});
@@ -3378,6 +3566,29 @@ test("closing a tab, a branch, a selection or a group keeps the keyboard in the 
   await settle();
   assert.equal(h.sent("tab.close").length + h.sent("group.close").length, 4);
   assert.deepEqual(structuredClone(h.run("kept")), [7, 7, 7, 7]);
+});
+
+test("undoing the close of the current tab keeps the keyboard in the tree, on its row (#447)", async () => {
+  for (const active of [true, false]) {
+    const h = keyboard({
+      replies: {
+        "tab.close": () => ({closed: 1, record: {id: "r", tabs: [{id: "t2", active}]}}),
+        "branch.undo": () => ({windowId: 7, restored: 1}),
+      },
+    });
+    h.run("var kept = []; keepKeyboard = (id, run, reopened) => { kept.push(reopened ?? null); return run(); }");
+    h.press(h.item("t2"), "Delete");
+    await settle();
+    const show = tabs => h.run(`renderTree(${JSON.stringify(tabs)})`);
+    show(makeTabs(10).filter(tab => tab.id !== "t2"));
+    h.run(`focusRow("t3")`);
+    h.pressMod(h.item("t3"), "z");
+    await settle();
+    show(makeTabs(10));
+    assert.equal(h.sent("branch.undo").length, 1);
+    assert.deepEqual(structuredClone(h.run("kept")), active ? [null, "t2"] : [null]);
+    assert.equal(h.document.activeElement.dataset.tabId, active ? "t2" : "t3");
+  }
 });
 
 test("after an undo that failed, Mod+Z tries again, and it says when the tabs are open already (#92)", async () => {

@@ -8,6 +8,7 @@ const {join} = require("node:path");
 const {test} = require("node:test");
 const vm = require("node:vm");
 const {loadI18n} = require("./helpers/i18n");
+const {sessionStorage} = require("./helpers/session-storage");
 
 const root = join(__dirname, "..", "extension");
 const source = file => readFileSync(join(root, file), "utf8");
@@ -175,6 +176,7 @@ async function palette({
   nothingVisible = false,
   visibleSelected = false,
   stored = {},
+  session = {},
   granted = false,
   allow = true,
   toolData = undefined,
@@ -189,6 +191,7 @@ async function palette({
   typed = "",
   frames = null,
   sidebarView = {},
+  isFirefox = false,
   toggleSidebar = async state => {
     state.sidebarToggles++;
   },
@@ -247,6 +250,8 @@ async function palette({
       },
     },
     storage: {
+      onChanged: {addListener() {}},
+      session: sessionStorage(session),
       local: {
         get: async () => ({...values}),
         set: async update => {
@@ -283,6 +288,7 @@ async function palette({
     },
     runtime: {
       getURL: path => `moz-extension://test/${path}`,
+      ...(isFirefox && {getBrowserInfo: async () => ({name: "Firefox"})}),
       onMessage: {addListener: listener => messageListeners.add(listener)},
       openOptionsPage: async () => {
         opened.push("options");
@@ -299,6 +305,7 @@ async function palette({
           "tab.closed.list": closedTabs,
           "group.list": tabGroups,
           "tab.note.get": {note: "Old note"},
+          "context.note.get": {note: ""},
           "context.park": {saved: true, tabs: 2, warning: ""},
         }[message.method];
         return {ok: true, result: result ?? {}};
@@ -341,6 +348,8 @@ async function palette({
   loadI18n(sandbox, locale);
   for (const file of [
     "context-order.js",
+    "drafts.js",
+    "draft-line.js",
     "tab-links.js",
     "note-links.js",
     "tab-actions.js",
@@ -348,8 +357,10 @@ async function palette({
     "tab-age.js",
     "tab-audio.js",
     "tab-failed.js",
+    "park-loss.js",
     "container-marks.js",
     "split-view.js",
+    "site-icons.js",
     "appearance-preferences.js",
     "park-preference.js",
     "tab-preferences.js",
@@ -874,6 +885,86 @@ test("contexts switch, open, replace, and confirm closing or deleting", async ()
   await deleting.get("park-dialog").onclose();
   assert.deepEqual(deleting.sent("context.delete"), [{windowId: WINDOW, contextId: "trip", expectedTabs: 1}]);
   assert.equal(deleting.rows().length, 0);
+});
+
+// The window's context is older than what is saved.
+const olderContexts = () => [
+  {id: "here", name: "Here", windowId: WINDOW, tabs: 2, lastUsedAt: 5, drops: [{id: "x1", title: "Later"}]},
+  {id: "trip", name: "Trip", windowId: null, tabs: 1, lastUsedAt: 1, drops: []},
+];
+const lossWays = {
+  "Park context": ["context.park", {contextId: "here"}, h => h.key("Delete", {shiftKey: true}), "Park context"],
+  Switch: ["context.switch", {contextId: "trip"}, h => (h.type("trip"), h.key("Enter", {ctrlKey: true})), "Switch"],
+  Archive: [
+    "context.archive",
+    {contextId: "here", note: "Done"},
+    h => (chooseAction(h, "Archive context…"), h.run('commitNote("Done")')),
+    "Archive",
+  ],
+};
+for (const [name, [method, params, act, label]] of Object.entries(lossWays)) {
+  for (const asks of [true, false]) {
+    test(`${name} asks before saved tabs of an older window are lost, with Ask before parking ${asks ? "on" : "off"} (#423)`, async () => {
+      const h = await palette({
+        contexts: olderContexts(),
+        stored: {"askBeforeParking.v1": asks},
+        replies: {
+          [method]: () => ({ok: true, result: {saved: true, tabs: 2}}),
+        },
+      });
+      const dialog = h.get("park-dialog");
+      let opened = 0;
+      dialog.showModal = () => {
+        opened++;
+      };
+      await act(h);
+      await settle();
+      assert.equal(opened, 1);
+      assert.equal(h.get("park-title").textContent, "Park “Here”?");
+      assert.match(h.get("park-loss").textContent, /^1 saved tab isn't open in this window\..*LaterOpen this tab$/);
+      assert.equal(h.get("park-confirm").textContent, label);
+      dialog.returnValue = "cancel";
+      await dialog.onclose();
+      assert.deepEqual(h.sent(method), []);
+      assert.equal(h.state.closed, false);
+      if (name === "Archive") h.run('commitNote("Done")');
+      else await act(h);
+      dialog.returnValue = "park";
+      await dialog.onclose();
+      await settle();
+      assert.deepEqual(h.sent(method), [{windowId: WINDOW, ...params, drops: ["x1"]}]);
+    });
+  }
+}
+
+test("Switch asks again when the background finds saved tabs to lose that the palette did not know (#423)", async () => {
+  const contexts = olderContexts();
+  contexts[0].drops = [];
+  const h = await palette({
+    contexts,
+    replies: {
+      "context.switch": ({drops}) => {
+        contexts[0].drops = [{id: "x1", title: "Later"}];
+        return drops ? {ok: true, result: {}} : {ok: false, error: "1", code: "savedTabsNotOpen", params: ["1"]};
+      },
+    },
+  });
+  const dialog = h.get("park-dialog");
+  let opened = 0;
+  dialog.showModal = () => {
+    opened++;
+  };
+  h.type("trip");
+  h.key("Enter", {ctrlKey: true});
+  await settle();
+  await settle();
+  assert.equal(opened, 1);
+  assert.equal(h.state.closed, false);
+  dialog.returnValue = "park";
+  await dialog.onclose();
+  await settle();
+  assert.deepEqual(h.sent("context.switch").at(-1), {windowId: WINDOW, contextId: "trip", drops: ["x1"]});
+  assert.equal(h.state.closed, true);
 });
 
 // Storage order, as context.list returns it.
@@ -1499,6 +1590,35 @@ test("Enter is read out by name, alone and with a modifier", async () => {
     h.run("startContextNote(contexts[2])");
     await settle();
     assert.deepEqual(keys(h.get("preview"))[0], [text, name]);
+  }
+});
+
+test("Firefox closes its popup with Esc, so the hints there don't promise a step back (#327)", async () => {
+  const caps = node => (node.className === "hint-row" ? [node.textContent] : (node.children ?? []).flatMap(caps));
+  const last = h => h.get("key-hints").children.at(-1).textContent;
+  for (const [locale, isFirefox, footer, preview] of [
+    ["en", true, "esc close", "esc Close without saving"],
+    ["pl", true, "esc zamknij", "esc Zamknij bez zapisywania"],
+    ["en", false, "esc back", "esc Back"],
+  ]) {
+    const h = await palette({scope: "tabs", isFirefox, locale});
+    const steps = {F2: "F2", note: "i"};
+    for (const [name, key] of Object.entries(steps)) {
+      h.type("docs index");
+      const code = name === "note" ? {code: "KeyI", ctrlKey: true} : {};
+      assert.equal(h.key(key, code), true, name);
+      await settle();
+      assert.equal(last(h), footer, name);
+      assert.ok(caps(h.get("preview")).at(-1).endsWith(preview), name);
+      h.get("back").onclick();
+    }
+    h.key("ArrowRight");
+    assert.equal(last(h).startsWith("←"), true, "a list steps back with ←");
+    h.get("back").onclick();
+    h.run("startContextNote(contexts[0], true)");
+    await settle();
+    assert.equal(last(h), footer, "archiving");
+    assert.ok(caps(h.get("preview")).at(-1).endsWith(preview), "beside Archive");
   }
 });
 
@@ -4519,4 +4639,175 @@ test("a search that finds another command never finds the commands for long note
   );
   used.type("show");
   assert.equal(used.labels()[0], "Show full note", "a command that is used rises, like any other");
+});
+
+test("a preview shows embedded site icons, and asks no site for one (#450)", async () => {
+  const {run, document} = await palette();
+  // An image starts to load once it has an address, before it is on the page.
+  const create = document.createElement;
+  let images = [];
+  document.createElement = tag => {
+    const node = create.call(document, tag);
+    if (tag === "img") images.push(node);
+    return node;
+  };
+  const shown = favIconUrl => {
+    images = [];
+    run(`siteIcon(${JSON.stringify({favIconUrl})})`);
+    return images[0]?.src;
+  };
+  for (const icon of ["data:image/png;base64,AA==", "data:image/svg+xml,x", "moz-extension://1/icon.svg"]) {
+    assert.equal(shown(icon), icon);
+  }
+  for (const icon of ["http://example.com/a.ico", "https://example.com/a.ico", "HTTPS://example.com/a.ico", null]) {
+    assert.equal(shown(icon), undefined, icon);
+  }
+});
+
+// What the line about a draft says, with its buttons, or null.
+function draftLine(h) {
+  const find = node => (node.className === "draft" ? node : (node.children ?? []).map(find).find(Boolean));
+  const line = find(h.get("preview"));
+  return line && !line.hidden ? line.children.map(part => part.textContent) : null;
+}
+function pressDraft(h, label) {
+  const find = node =>
+    node.textContent === label && node.onclick ? node : (node.children ?? []).map(find).find(Boolean);
+  find(h.get("preview")).click();
+}
+const noteField = h => h.get("preview").children.find(child => child.id === "note");
+async function openNote(session, note, start = "startNote(tabs[0])") {
+  const replies = Object.fromEntries(
+    ["tab.note.get", "context.note.get"].map(method => [method, () => ({ok: true, result: {note}})]),
+  );
+  const h = await palette({session, replies, isFirefox: true});
+  h.run(start);
+  await settle();
+  return h;
+}
+function typeNote(h, text) {
+  noteField(h).value = text;
+  noteField(h).oninput();
+}
+
+test("a note that Esc closed is offered in the same step of the same tab, and only there (#460)", async () => {
+  const session = {};
+  typeNote(await openNote(session, "Old"), "Old and long");
+  // The popup is gone. Nothing was saved for good.
+  let h = await openNote(session, "Old");
+  assert.equal(noteField(h).value, "Old and long");
+  assert.deepEqual(draftLine(h), ["Not saved yet", "Discard"]);
+  assert.deepEqual(h.sent("tab.note.set"), []);
+  for (const other of ["startNote(tabs[1])", "startContextNote(contexts[0])", "startContextNote(contexts[0], true)"]) {
+    h = await openNote(session, "Old", other);
+    assert.deepEqual([noteField(h).value, draftLine(h)], ["Old", null], other);
+  }
+  h = await openNote(session, "Old");
+  noteField(h).onkeydown({key: "Enter", ctrlKey: true, preventDefault() {}});
+  await settle();
+  assert.equal(h.sent("tab.note.set")[0].note, "Old and long");
+  assert.deepEqual(session, {}, "saved, so there is nothing left to offer");
+});
+
+test("a note that was changed elsewhere is shown, and the draft beside it (#460)", async () => {
+  const session = {};
+  typeNote(await openNote(session, "Old"), "My long\nnote");
+  let h = await openNote(session, "From a tool");
+  assert.equal(noteField(h).value, "From a tool");
+  assert.deepEqual(draftLine(h), ["Not saved: “My long note”", "Use it", "Discard"]);
+  pressDraft(h, "Use it");
+  assert.equal(noteField(h).value, "My long\nnote");
+  assert.deepEqual(draftLine(h), ["Not saved yet", "Discard"]);
+  pressDraft(h, "Discard");
+  assert.deepEqual([noteField(h).value, draftLine(h), session], ["From a tool", null, {}]);
+  h = await openNote(session, "From a tool");
+  assert.equal(draftLine(h), null);
+});
+
+test("a name that Esc closed is offered for the same tab, context, group and window (#460)", async () => {
+  for (const [start, method, field] of [
+    ["startTabName(tabs[0])", "tab.name.set", "name"],
+    ["startRename(contexts[0])", "context.rename", "name"],
+    ["startRename(null)", "context.bind", "name"],
+    ["groupOperations.rename(groups[0])", "group.update", "title"],
+  ]) {
+    const session = {};
+    const open = async () => {
+      const group = {id: 7, title: "Work", color: "blue", note: ""};
+      const h = await palette({session, tabGroups: [group], isFirefox: true});
+      h.run(start);
+      return h;
+    };
+    const shown = (await open()).get("search").value;
+    (await open()).type("Better name");
+    let h = await open();
+    assert.equal(h.get("search").value, "Better name", start);
+    assert.deepEqual(draftLine(h), ["Not saved yet", "Discard"], start);
+    assert.equal(h.get("draft-status").textContent, "Not saved yet", "a screen reader hears it");
+    pressDraft(h, "Discard");
+    assert.deepEqual([h.get("search").value, draftLine(h), session], [shown, null, {}], start);
+    h.type("Better name");
+    h = await open();
+    h.key("Enter");
+    await settle();
+    assert.equal(h.sent(method)[0][field], "Better name", start);
+    assert.deepEqual(session, {}, start);
+  }
+});
+
+test("a name for parking is offered again, and goes away once the window is parked (#460)", async () => {
+  const session = {};
+  const open = async () => {
+    const h = await palette({session, isFirefox: true});
+    h.run("askBeforeParking = false; startParkUnnamed()");
+    return h;
+  };
+  (await open()).type("Trip to Rome");
+  const h = await open();
+  assert.equal(h.get("search").value, "Trip to Rome");
+  h.key("Enter");
+  await settle();
+  assert.equal(h.sent("context.park")[0].name, "Trip to Rome");
+  assert.deepEqual(session, {});
+});
+
+test("a second Enter does not save a draft that nobody has seen again (#460)", async () => {
+  for (const [start, method] of [
+    ["startTabName(tabs[0])", "tab.name.set"],
+    ["startRename(contexts[0])", "context.rename"],
+    ["startNote(tabs[0])", "tab.note.set"],
+  ]) {
+    const isNote = method === "tab.note.set";
+    const session = {};
+    const open = async () => {
+      const h = await palette({session, isFirefox: true});
+      h.run(start);
+      await settle();
+      return h;
+    };
+    const press = async (h, timeStamp) => {
+      const event = {key: "Enter", ctrlKey: isNote, timeStamp, preventDefault() {}, stopPropagation() {}};
+      event.preventDefault = () => {
+        event.defaultPrevented = true;
+      };
+      if (isNote) noteField(h).onkeydown(event);
+      else h.search.onkeydown(event);
+      await settle();
+      return h.sent(method).length;
+    };
+    const first = await open();
+    if (isNote) typeNote(first, "Given up");
+    else first.type("Given up");
+    const h = await open();
+    assert.equal(await press(h, 150), 0, start);
+    assert.equal(await press(h, 600), 1, `${start}: once it can have been seen`);
+    assert.deepEqual(session, {}, start);
+
+    const again = await open();
+    if (isNote) typeNote(again, "Given up");
+    else again.type("Given up");
+    const clicked = await open();
+    (isNote ? noteField(clicked) : clicked.search).onpointerdown();
+    assert.equal(await press(clicked, 150), 1, `${start}: after a click in the field`);
+  }
 });

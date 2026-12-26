@@ -16,12 +16,14 @@ function archivedById(items, id) {
 
 // Saves an open context and closes its window first. If the window stays open, the context is not archived. `note`
 // replaces the context's note, and stays also when the window does.
-async function archiveContext({contextId, note}) {
-  contextById(await contexts(), contextId);
+async function archiveContext({contextId, note, drops}) {
+  const known = contextById(await contexts(), contextId);
+  const open = (await openWindows()).find(win => win.contextId === contextId);
+  if (open) await checkParkingDrops(open.id, known, drops);
   if (note !== undefined) await contextNote({contextId, note}, true);
   const items = await contexts();
   const window = (await openWindows()).find(win => win.contextId === contextId);
-  if (window) await park(items[contextId], window, items);
+  if (window) await park(items[contextId], window, items, drops);
   const [{[contextId]: context, ...rest}, archived, usage] = await Promise.all([
     contexts(),
     archivedContexts(),

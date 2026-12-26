@@ -41,6 +41,8 @@ export function firefoxVersion(path = findFirefox()) {
 }
 
 const sleep = ms => new Promise(done => setTimeout(done, ms));
+/** How long Firefox gets to quit before it is killed. */
+const QUIT_MS = 10000;
 
 /**
  * Runs in the sidebar page once its tab is current, after `refocus` began to record when the list scrolls. Waits until the
@@ -196,6 +198,25 @@ function extraPrefsFromEnv() {
   }
 }
 
+/**
+ * Quits Firefox as its menu does. Puppeteer's `browser.close()` sends WebDriver BiDi's browser.close instead, and Firefox
+ * 163 then starts a process for every unloaded tab, about 15 a second. With hundreds of tabs that took all memory of the
+ * test VM (#454).
+ */
+async function quit(browser, inFirefox) {
+  const child = browser.process();
+  if (child.exitCode !== null || child.signalCode !== null) return;
+  const gone = new Promise(done => child.once("exit", done));
+  const kill = () => child.kill("SIGKILL");
+  const late = setTimeout(kill, QUIT_MS);
+  // The answer does not come when Firefox is gone first. Without an open window it can't be asked.
+  inFirefox("Services.startup.quit(Ci.nsIAppStartup.eForceQuit); 1").catch(error => {
+    if (/No Firefox window/.test(error.message)) kill();
+  });
+  await gone;
+  clearTimeout(late);
+}
+
 export async function launch({
   headless = true,
   outDir,
@@ -251,7 +272,7 @@ export async function launch({
   try {
     await browser.installExtension(extensionDir);
   } catch (error) {
-    await browser.close();
+    await quit(browser, inFirefox);
     host.remove();
     removeCopy();
     throw error;
@@ -504,7 +525,7 @@ export async function launch({
 
     async close() {
       if (extensionErrors) await extensionErrors.stop();
-      await browser.close().catch(() => {});
+      await quit(browser, inFirefox);
       pages.server.close();
       host.remove();
       removeCopy();

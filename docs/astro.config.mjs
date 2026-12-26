@@ -2,19 +2,13 @@ import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import { sidebar } from './src/sidebar.js';
 
-const base = process.env.DOCS_BASE || '/context-tree';
-
 export default defineConfig({
   site: 'https://pimlock.github.io',
-  base,
-  redirects: {
-    // The page is a draft for now (#399).
-    '/integrations/sidebery-import': `${base}/getting-started/installation/`,
-  },
+  base: process.env.DOCS_BASE || '/context-tree',
   integrations: [
     starlight({
       title: 'Context Tree',
-      description: 'Tree-style tabs, named windows you can park, and a keyboard-first palette for Firefox. Agents welcome, with your approval.',
+      description: 'Your Firefox tabs as a tree, and a named window for each task that you can put away and open again.',
       logo: {
         src: './src/assets/logo.svg',
       },

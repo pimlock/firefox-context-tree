@@ -601,14 +601,15 @@ async function capture(context, windowId, {isAuto = false} = {}) {
   const {tabs: marked, groups} = await completeReturnedTree(windowId, context, live);
   const tabs = marked.map(({autoSaved: _, ...node}) => node);
   const {groups: _, ...rest} = context;
-  const snapshot = {
+  let snapshot = {
     ...rest,
     ...(groups.length && {groups}),
     savedAt: new Date().toISOString(),
     tabs,
   };
+  if (!isAuto) snapshot = await withTabsElsewhere(windowId, context, snapshot);
   await followWindow(windowId, context, tree, {isAuto});
-  return {snapshot, browserTabs: tree, summary: {saved: true, tabs: tabs.length}};
+  return {snapshot, browserTabs: tree, summary: {saved: true, tabs: snapshot.tabs.length}};
 }
 
 async function closeCapturedWindow(windowId, original, {name}) {
@@ -749,6 +750,25 @@ async function reopenContext(context, windows, focus) {
   return windowId;
 }
 
+// Opens the saved tabs that parking the window would lose, in that window: each in its branch, and the others at the end.
+async function openMissingTabs(windowId) {
+  const win = boundWindow(await openWindows(), windowId);
+  const context = contextById(await contexts(), win.contextId);
+  await isCurrentWindow(windowId, context);
+  const missing = await tabsParkingDrops(windowId, context);
+  await closedTabsLeft(windowId);
+  const members = [];
+  for (const node of missing) {
+    const tabs = await browser.tabs.query({windowId});
+    const index = node.pinned ? tabs.filter(tab => tab.pinned).length : tabs.length;
+    const {id} = await createContextTab({...node, active: false}, windowId, index);
+    members.push({tabId: id, groupId: node.groupId});
+  }
+  if (members.some(({groupId}) => groupId)) await applyGroups(windowId, members, context.groups ?? []);
+  await gatherBranches(windowId, new Set(missing.map(node => node.id))).catch(() => {});
+  return {opened: missing.length};
+}
+
 async function markSpareWindow(windowId) {
   const [tab] = await windowTree(windowId);
   await browser.sessions.setWindowValue(windowId, SPARE_WINDOW_KEY, tab.id);
@@ -787,9 +807,10 @@ async function contextsAfterWait(windowId, items) {
   return waited ? contexts() : items;
 }
 
-async function park(named, window, before) {
+async function park(named, window, before, drops) {
   const items = await contextsAfterWait(window.id, before);
   const context = {...named, ...items[named.id], name: named.name};
+  await checkParkingDrops(window.id, context, drops);
   const {snapshot, browserTabs, summary} = await capture(context, window.id);
   await save(items, snapshot);
   if (window.contextId !== context.id) {
@@ -1417,6 +1438,13 @@ async function dispatch({v, method, params = {}} = {}) {
             tabs: windowId === null ? tabs.length : liveCount(windowId),
             windowId,
             older: windowId !== null && (await isOlderWindow(windowId, {...context, tabs})),
+            drops:
+              windowId === null
+                ? []
+                : (await tabsParkingDrops(windowId, {...context, tabs})).map(({id, title, url}) => ({
+                    id,
+                    title: title || url,
+                  })),
             lastUsedAt: usage[context.id] ?? tabs.reduce((latest, tab) => Math.max(latest, tab.lastUsedAt ?? 0), 0),
           };
         }),
@@ -1442,6 +1470,7 @@ async function dispatch({v, method, params = {}} = {}) {
       delete items[context.id];
       delete usage[context.id];
       await browser.storage.local.set({[DATA_KEY]: items, [CONTEXT_USAGE_KEY]: usage});
+      Drafts.forgetContext(context);
       await forgetEmptiedContexts(item => item.contextId === context.id);
       return {id: context.id};
     }
@@ -1461,6 +1490,11 @@ async function dispatch({v, method, params = {}} = {}) {
       const win = windows.find(item => item.id === params.windowId);
       invariant(win, "windowNotFound");
       const context = namedContext(items, win, params.name);
+      // Saving an older window would replace what its context has. It only gets the name.
+      if (context.tabs?.length && !(await isCurrentWindow(win.id, context))) {
+        await save(items, context);
+        return {id: context.id, name: context.name, saved: true, tabs: context.tabs.length};
+      }
       const {snapshot, summary} = await capture(context, win.id);
       await save(items, snapshot);
       await browser.sessions.setWindowValue(win.id, WINDOW_KEY, snapshot.id);
@@ -1497,8 +1531,10 @@ async function dispatch({v, method, params = {}} = {}) {
       if (params.name === undefined) boundWindow(windows, win.id);
       const context =
         params.name === undefined ? contextById(items, win.contextId) : namedContext(items, win, params.name);
-      return await park(context, win, items);
+      return await park(context, win, items, params.drops);
     }
+    case "context.open-missing":
+      return await openMissingTabs(params.windowId);
     case "context.save":
     case "context.switch": {
       let items = await contexts();
@@ -1513,6 +1549,9 @@ async function dispatch({v, method, params = {}} = {}) {
         items = await contextsAfterWait(win.id, items);
       }
       const context = contextById(items, win.contextId);
+      if (method === "context.save" || params.contextId !== win.contextId) {
+        await checkParkingDrops(win.id, context, params.drops);
+      }
       const {snapshot: captured, browserTabs, summary} = await capture(context, win.id);
       // The window can close while the other context opens. The context is saved with its name all the same.
       const snapshot = withWindow(captured);
@@ -2266,6 +2305,13 @@ browser.tabs.onCreated.addListener(tab => {
 browser.runtime.onMessage.addListener((message, sender) => {
   if (message?.approvalScreen === "open" && sender.id === browser.runtime.id) {
     return openApprovalScreen().then(() => ({ok: true}), errorReply);
+  }
+  // Outside the queue, as it is asked while the tab reopens (keep-keyboard.js).
+  if (Number.isInteger(message?.stableIdOf) && sender.id === browser.runtime.id) {
+    return readTabNode({id: message.stableIdOf}).then(
+      node => node?.id ?? null,
+      () => null,
+    );
   }
   if (message?.approvalScreen === "waiting" && sender.id === browser.runtime.id) {
     return pendingApprovals().then(({length}) => ({ok: true, result: length}), errorReply);

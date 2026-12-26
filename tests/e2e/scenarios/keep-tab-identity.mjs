@@ -11,8 +11,9 @@ import {tmpdir} from "node:os";
 import {join} from "node:path";
 import {isDeepStrictEqual} from "node:util";
 
-const MOVES = 200;
-const COPIES = 50;
+// More of them need more memory than a run gets. tests/test_tab_identity.js covers many more orders of events.
+const MOVES = 60;
+const COPIES = 20;
 const EXTENSION_ID = "context-tree@pimlock.github.io";
 const TABS =
   'ChromeUtils.importESModule("resource://gre/modules/ExtensionParent.sys.mjs").ExtensionParent.apiManager.global';

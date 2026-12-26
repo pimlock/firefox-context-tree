@@ -47,6 +47,11 @@ html:not([data-os]) .ct-shortcut-other::before {
   opacity: 0.7;
 }
 
+/* Starlight gives an element that follows another one a margin, also the second of the two keys in a Shortcut. */
+.sl-markdown-content kbd.ct-kbd {
+  margin: 0;
+}
+
 .ct-kbd {
   display: inline-block;
   min-width: 1.5em;

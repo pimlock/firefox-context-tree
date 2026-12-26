@@ -42,6 +42,8 @@ Report what you did, what you saw, and the screenshots. When you find a bug, rep
   agents in one checkout need different `--name` values, passed to every command. Stop only sessions you started, and
   leave other containers and images alone.
 - Every start is a fresh profile. The extension is copied in at start, so `stop` and `start` after changing code.
+- `out of memory` means that the kernel ended a process of the session's Firefox, as a session gets at most 2.5 GB. Nothing
+  from that session counts as evidence. Stop it and start again.
 - `WRONG BUILD` means Firefox has other extension files than the session started with. Nothing from that session counts
   as evidence. The check does not notice temporary add-ons, so never load one through `about:debugging`; use
   `start --extension DIR` for another build.

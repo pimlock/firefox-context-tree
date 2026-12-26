@@ -543,6 +543,88 @@ for (const move of [null, "before Firefox reports the title", "right after it", 
   });
 }
 
+// Keeps every change waiting, as a long command does. Returns the function that ends it.
+function holdQueue(h) {
+  h.run("var endHold; void serialize(() => new Promise(resolve => { endHold = resolve; }))");
+  return async () => {
+    h.run("endHold()");
+    await h.idle();
+    await wait(5);
+    await h.idle();
+  };
+}
+
+for (const how of ["moves to another window", "closes and comes back"]) {
+  test(`a copy has its own ID when the original ${how} before Firefox answers about the copy (#444)`, async () => {
+    const {firefox, id, h} = sourceTab(createClock(5000));
+    const {windowId: other} = firefox.openWindow([{url: "https://example.com/c", active: true, metadata: node("c")}]);
+    await h.idle();
+    const release = holdQueue(h);
+    const {getTabValue} = firefox.browser.sessions;
+    const copy = await firefox.browser.tabs.duplicate(id, {active: false});
+    let originalId = id;
+    let asked = 0;
+    firefox.browser.sessions.getTabValue = async (tabId, key) => {
+      if (tabId === copy.id && ++asked === 1) {
+        if (how.startsWith("moves")) await firefox.browser.tabs.move(id, {windowId: other, index: -1});
+        else await firefox.browser.tabs.remove(id);
+      }
+      return getTabValue(tabId, key);
+    };
+    firefox.events.tabs.onCreated.fire({...structuredClone(copy), ...COPY_LOOKS});
+    await wait(5);
+    if (how.startsWith("closes")) {
+      const {tab} = await firefox.browser.sessions.restore(firefox.recentlyClosed[0].tab.sessionId);
+      originalId = tab.id;
+    }
+    await wait(5);
+    await release();
+    const {id: ownId, label, note} = plain(firefox.tabs.get(copy.id).metadata);
+    assert.equal(plain(firefox.tabs.get(originalId).metadata).id, "a");
+    assert.notEqual(ownId, "a");
+    assert.deepEqual([label, note], ["Name", "Note"]);
+  });
+}
+
+test("a copy of a busy page that closes during a long command comes back as itself (#445)", async () => {
+  const {firefox, windowId, id, h} = sourceTab(createClock(5000));
+  const {windowId: other} = firefox.openWindow([{url: "https://example.com/c", active: true, metadata: node("c")}]);
+  await h.idle();
+  let shownId;
+  const copy = await lateCopy(firefox, id, h, async copyId => {
+    shownId = (await h.request("tree.get", {windowId})).result.find(tab => tab.tabId === copyId).id;
+  });
+  const release = holdQueue(h);
+  copy.arrives();
+  await wait(5);
+  await firefox.browser.tabs.move(id, {windowId: other, index: -1});
+  await firefox.browser.tabs.remove(copy.id);
+  const {tab} = await firefox.browser.sessions.restore(firefox.recentlyClosed[0].tab.sessionId);
+  await wait(5);
+  await release();
+  assert.equal(plain(firefox.tabs.get(id).metadata).id, "a");
+  assert.equal(plain(firefox.tabs.get(tab.id).metadata).id, shownId);
+});
+
+test("a copy of a tab that was just copied itself has its own ID, also during a long command (#445)", async () => {
+  const {firefox, id, h} = sourceTab(createClock(5000));
+  await h.idle();
+  const release = holdQueue(h);
+  const first = await duplicated(firefox, id);
+  await wait(5);
+  const second = await duplicated(firefox, first);
+  await wait(5);
+  // The copies are apart by the time their turns come.
+  const {finish} = moveToWindow(firefox, first);
+  await wait(5);
+  finish();
+  await release();
+  await movesStored(h);
+  const ids = [id, first, second].map(tabId => plain(firefox.tabs.get(tabId).metadata).id);
+  assert.equal(ids[0], "a");
+  assert.equal(new Set(ids).size, 3);
+});
+
 test("what the user or Context Tree gives a copy before Firefox does stays (#440)", async () => {
   const {firefox, windowId, id, h} = sourceTab(createClock(5000));
   await h.idle();

@@ -1,11 +1,13 @@
 ---
-title: Local & Internal API
-description: Protocol 3 of the local socket API used by the context-tree command, MCP server and Alfred, and the internal Firefox extension API.
+title: API for your own tools
+description: The local API (protocol 3) that the context-tree command, its MCP server and Alfred use, for programs of your own.
 ---
+
+This page is for programmers. To use Context Tree from a script, the [`context-tree` command](../../integrations/cli-and-read-only/) with `--json` is easier.
 
 ## Local API (protocol 3)
 
-Local clients reach Context Tree through the `context-tree` host. Firefox starts the host over native messaging, and the host listens on a Unix socket. The [`context-tree` command](../../integrations/cli-and-read-only/), its MCP server and the Alfred workflow all speak this protocol, and you can write your own client.
+Programs, called **clients** here, reach Context Tree through the `context-tree` host. Firefox starts the host over native messaging, and the host listens on a Unix socket. The `context-tree` command, its MCP server and the Alfred workflow all speak this protocol, and you can write your own client.
 
 [`api/v3.schema.json`](https://github.com/pimlock/context-tree/blob/main/api/v3.schema.json) is the source of truth: a JSON Schema for the envelope, every method's params and result, and the error codes. [`api/README.md`](https://github.com/pimlock/context-tree/blob/main/api/README.md) describes the transport. This page summarises both.
 
@@ -13,7 +15,7 @@ To try a method without writing code, send one raw request and print every reply
 
 ```sh
 context-tree call system.describe
-context-tree call context.get '{"context":"PR reviews"}'
+context-tree call context.get '{"context":"Flat hunt"}'
 ```
 
 ### Transport
@@ -35,7 +37,7 @@ context-tree call context.get '{"context":"PR reviews"}'
 A request is one JSON line:
 
 ```json
-{"v": 3, "id": "r1", "method": "context.get", "auth": "<64 hex token>", "params": {"context": "PR reviews"}}
+{"v": 3, "id": "r1", "method": "context.get", "auth": "<64 hex token>", "params": {"context": "Flat hunt"}}
 ```
 
 | Field | Value |
@@ -81,8 +83,8 @@ Generate a random 32-byte token, keep it secret, and send only its SHA-256 diges
 | `client.pair` | `name` (1–60 characters; direction marks and control characters are removed, and something visible must be left), `digest`, optional `write` | `code`, `expiresAt` |
 | `client.status` | none | `state: "pending"` with `name`, `code`, `expiresAt`; or `state: "paired"` with `name`, `scopes`, `approval`, and `dataAllowed: false` while Firefox's permission to share tabs with tools is missing |
 | `system.describe` | none | `protocol` (3), `extensionVersion`, `methods` |
-| `context.list` | none | `contexts`: `id`, `name`, `state` (`open` or `parked`), `tabCount` |
-| `context.get` | `context` (ID or exact name) | `id`, `name`, `state`, `tabs` |
+| `context.list` | none | `contexts`: `id`, `name`, `state` (`open` or `parked`), `tabCount`, and `note` with the notes scope |
+| `context.get` | `context` (ID or exact name) | `id`, `name`, `state`, `tabs`, and `note` with the notes scope |
 | `context.open` | `context` | `context` (`id`, `name`), `opened` (true if it was parked). A context with no saved tabs opens as a window with a blank tab |
 | `tab.search` | `query` (at most 200 characters), optional `limit` (1–200) | `tabs`: each with `context`, `tab`, and `trail` (ancestor titles, outermost first) |
 | `tab.focus` | `context`, `tabId` | Same as `context.open` |
@@ -102,7 +104,7 @@ Generate a random 32-byte token, keep it secret, and send only its SHA-256 diges
 
 ### Actions
 
-`action.submit` accepts up to 100 operations matching the [operation schema](../../integrations/actions/#operation-schema) and a fresh 32-character hex `idempotencyKey`. Reusing the same key returns the existing batch; reusing it with different operations returns `invalid_params`.
+`action.submit` accepts up to 100 operations matching the [kinds of changes](../../integrations/actions/#kinds-of-changes) and a fresh 32-character hex `idempotencyKey`. Reusing the same key returns the existing batch; reusing it with different operations returns `invalid_params`.
 
 An action result has one of three shapes:
 
@@ -124,9 +126,9 @@ Each client may have one pending or running batch at a time (a second submission
   "method": "action.submit",
   "auth": "<token>",
   "params": {
-    "operations": [{"type": "close", "context": "PR reviews", "tabIds": ["t1"]}],
+    "operations": [{"type": "close", "context": "Flat hunt", "tabIds": ["t1"]}],
     "idempotencyKey": "<32 hex>",
-    "reason": "Close merged PRs",
+    "reason": "These are rented",
     "wait": "approval",
     "waitMs": 60000,
     "onDisconnect": "cancel"
@@ -166,7 +168,7 @@ An error has `code`, `message`, `retryable`, and sometimes `details`. `retryable
 | `unauthorized` | The token is missing, unknown, revoked, or its pairing is still pending |
 | `forbidden` | The client is paired but its scopes do not allow this (for example notes, parked contexts, or writes), or Firefox's permission to share tabs with tools is missing |
 | `not_found` | No such context, tab, or action for this client |
-| `conflict` | Another request is in the way, such as this client's pending batch or too many pairing requests |
+| `conflict` | Another request is in the way, such as this client's pending batch or too many pairing requests, or only the user can decide, as when archiving would remove saved tabs that the user didn't close |
 | `stale_snapshot` | Tabs a batch touches changed since it was submitted. `details.contexts` lists the changed contexts and their new revisions. |
 | `unavailable` | Firefox, the extension, or the host is not connected, or the request timed out |
 | `internal` | Something failed inside the host or the extension |
@@ -175,53 +177,5 @@ An error has `code`, `message`, `retryable`, and sometimes `details`. `retryable
 <summary>Protocol 2 (deprecated)</summary>
 
 Protocol 2 was the socket protocol of the old Python bridge, with one read-only grant and per-request action credentials. The extension still accepts it for one release so an older bridge keeps working, after which it will be removed. Install the `context-tree` command and use protocol 3. A read-only grant made with the old bridge keeps working as a read-only protocol 3 client until you revoke it under **Tools and agents → Read-only access**.
-
-</details>
-
-## Internal Firefox API
-
-These methods are available only to Context Tree's own Firefox pages (sidebar, palette, settings). A failed call returns `{ok: false, error, code, params}`: `error` is the English message, and `code` and `params` identify it for translation (see `extension/errors.js`). The local socket returns only `error`.
-
-| Method | Parameters |
-| --- | --- |
-| `window.list`, `context.list` | None |
-| `context.get` | `contextId` |
-| `context.import` | `name`, `tabs`, optional `containers` and `createContainers`. A tab with a `label` can carry its page's own title in `pageTitle` |
-| `context.bind` | `windowId`, `name` |
-| `context.create` | `name` — opens a new focused window saved as a context with that name |
-| `context.rename` | `contextId`, `name` — renames an open or saved context without changing its tabs |
-| `context.save`, `tree.get` | `windowId` |
-| `context.delete` | `contextId`, `expectedTabs` (saved tab count; context must be closed) |
-| `context.park` | `windowId`, optional `name` |
-| `context.open` | `contextId` |
-| `context.switch` | Destination `contextId`, optional source `windowId` (defaults to last focused window) |
-| `palette.tabs` | `windowId`, optional `all`, `recent`, `includeNotes`, `includeUnnamed` |
-| `tab.closed.list` | None |
-| `tab.closed.restore` | `sessionId` from `tab.closed.list`, or `latest: true` and `windowId` for the last tab closed in that window |
-| `branch.undo` | None |
-| `tab.note.get` | `tabId`, and `windowId` or `contextId` |
-| `tab.note.set` | `tabId`, `note` (empty string clears), and `windowId` or `contextId` |
-| `tab.name.set` | `tabId`, `name` (at most 200 characters; empty, the page title itself, or the URL while the page title is unknown, clears), and `windowId` or `contextId` |
-| `tab.open` | `windowId`, `url`, optional `active`, and `parentId` or `afterId` (opens a sibling after that tab) |
-| `tab.duplicate` | `windowId`, `tabIds` |
-| `tab.move` | Source `windowId`, destination `contextId` or `newContextName` (opens a new context in a background window), `tabIds`, optional `includeDescendants` |
-| `tab.unload`, `tab.reload` | `windowId`, `tabIds` |
-| `tab.mute` | `windowId`, `tabIds`, `muted` |
-| `tab.close` | `windowId` or `contextId`, `tabIds`, optional `includeFoldedBranches` or `includeDescendants` |
-| `tab.focus` | `windowId`, `tabId` |
-| `tab.previous` | `windowId`; shows the tab viewed before the current one there |
-| `tab.pin` | `windowId`, `tabId` or `tabIds`, `pinned`. A pinned child leaves its unpinned branch with its own children |
-| `tab.fold` | `windowId`, `tabId`, `folded` |
-| `tab.place` | `windowId`, `tabId`, `targetId`, `position` (`before`, `after`, or `inside`). A pinned tab cannot go inside an unpinned one |
-| `tab.reparent` | `windowId`, `tabId`, `parentId` or `null`. A pinned tab can only have a pinned parent |
-
-<details>
-<summary>Design references</summary>
-
-Sidebery's session-backed tree metadata and snapshots and Session Flow's open/parked window model informed the design (all source code here is written from scratch):
-
-- [Sidebery tree restore](https://github.com/mbnuqw/sidebery/blob/v5.6.1/src/services/tabs.fg.ts#L597-L629)
-- [Session Flow window actions](https://github.com/PaxIgnis/SessionFlow/blob/v0.2.0/src/services/background-tree-window-actions.ts#L472-L655)
-- [Firefox Native Messaging (MDN)](https://developer.mozilla.org/en-US/docs/Mozilla/Add-ons/WebExtensions/Native_messaging)
 
 </details>

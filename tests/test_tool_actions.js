@@ -121,6 +121,7 @@ for (const closesAt of [0, 1, 2, 3]) {
     const h = await harness();
     const {firefox} = h;
     const older = h.windowOf("work");
+    firefox.windows.get(older).values.contextWindow = ["older"];
     const copies = ["w1", "w2", "w3"].map(id => tab(id, null, {note: `Note ${id}`, active: id === "w1"}));
     const {windowId: current} = firefox.openWindow(
       copies.map(node => ({url: node.url, title: node.title, active: node.active, metadata: node})),
@@ -301,6 +302,7 @@ test("a tool's change in a window that is older than its context saves only that
   work().savedAt = "2030-01-01T00:00:00.000Z";
   work().window = {name: "another window", savedAt: "2030-01-01T00:00:00.000Z"};
   h.background.run("savedWindows.clear(); sourceTabs.clear()");
+  h.firefox.windows.get(h.windowOf("work")).values.contextWindow = ["this window"];
   const before = structuredClone(work().tabs);
   const batch = await h.submit(
     {type: "note", context: "Work", tabId: "w3", note: "Tool"},

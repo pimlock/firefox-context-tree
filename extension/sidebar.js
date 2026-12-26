@@ -5,6 +5,9 @@ let windowId;
 let refreshTimer;
 let viewRevision = 0;
 let savedContextId;
+// The saved tabs that parking this window would remove from its context, as {id, title}.
+let savedContextDrops = [];
+let savedContextOlder = false;
 let savedContextName;
 let savedContextNote = "";
 let savingContext = false;
@@ -252,7 +255,11 @@ async function closeTabs(tabs, includeDescendants = false) {
 async function undoClose(record) {
   const current = lastAction;
   try {
-    const {restored} = await call("branch.undo", {record});
+    // Without a current tab among them, Firefox shows a reopened tab only for a moment, or not at all.
+    const reopened = record.tabs?.find(tab => tab.active)?.id;
+    const undo = () => call("branch.undo", {record});
+    reopenedRow = reopened;
+    const {restored} = await (reopened ? keepKeyboard(windowId, undo, reopened) : undo());
     if (!restored) showStatus(t("sidebarAlreadyOpen"));
   } catch (error) {
     // Another press tries again.
@@ -349,18 +356,27 @@ async function removeFromGroup(tabs) {
 
 // Names a new group of `tabs`, or renames `group`.
 let groupRequest;
+// Only a group that exists can be found again, so the name of a new one is no draft.
+let groupDraft;
 function showGroupDialog({tabs, group}) {
   groupRequest = {tabIds: tabs?.map(tab => tab.id), group};
   $("group-title").textContent = group ? t("groupRenameTitle") : t("groupNewTitle");
   $("save-group").textContent = group ? t("sidebarSave") : t("groupCreate");
-  $("group-name").value = group?.title ?? "";
+  groupDraft = group ? openDraft(`name:group:${group.id}`, group.title) : null;
+  $("group-draft").hidden = true;
+  $("group-name").value = "";
+  $("group-name").onkeydown = null;
+  $("group-name").oninput = groupDraft && editDraft($("group-name"), $("group-draft"), groupDraft);
   $("group-status").textContent = "";
   $("group-dialog").showModal();
   $("group-name").focus();
   $("group-name").select();
 }
 
-$("cancel-group").onclick = () => $("group-dialog").close();
+$("cancel-group").onclick = () => {
+  groupDraft?.cancel();
+  $("group-dialog").close();
+};
 $("group-form").onsubmit = async event => {
   event.preventDefault();
   const button = $("save-group");
@@ -371,7 +387,7 @@ $("group-form").onsubmit = async event => {
   const {tabIds, group} = groupRequest;
   try {
     const result = group
-      ? await call("group.update", {groupId: group.id, title})
+      ? await groupDraft.saving(() => call("group.update", {groupId: group.id, title}))
       : await call("group.create", {tabIds, title});
     $("group-dialog").close();
     await action(async () => {
@@ -556,40 +572,38 @@ $("move-form").onsubmit = event => {
 };
 
 let noteTarget;
+let noteDraft;
 
-function editNote(tab) {
-  noteTarget = {type: "tab", tabId: tab.id};
-  $("note-title").textContent = t("tabNote");
+function showNoteDialog(target, title, id, note) {
+  noteTarget = target;
+  noteDraft = openDraft(`note:${target.type}:${id}`, note);
+  $("note-title").textContent = title;
   const input = $("tab-note");
-  input.value = tab.note ?? "";
+  input.oninput = editDraft(input, $("note-draft"), noteDraft);
   $("note-status").textContent = "";
   $("note-dialog").showModal();
   input.focus();
+}
+
+function editNote(tab) {
+  showNoteDialog({type: "tab", tabId: tab.id}, t("tabNote"), tab.id, tab.note ?? "");
 }
 
 function editContextNote() {
   if (!savedContextId) return;
-  noteTarget = {type: "context", contextId: savedContextId};
-  $("note-title").textContent = t("contextNote");
-  const input = $("tab-note");
-  input.value = savedContextNote;
-  $("note-status").textContent = "";
-  $("note-dialog").showModal();
-  input.focus();
+  const target = {type: "context", contextId: savedContextId};
+  showNoteDialog(target, t("contextNote"), savedContextId, savedContextNote);
 }
 
 function editGroupNote(group) {
-  noteTarget = {type: "group", groupId: group.id};
-  $("note-title").textContent = t("groupNoteTitle");
-  const input = $("tab-note");
-  input.value = group.note;
-  $("note-status").textContent = "";
-  $("note-dialog").showModal();
-  input.focus();
+  showNoteDialog({type: "group", groupId: group.id}, t("groupNoteTitle"), group.id, group.note);
 }
 
 renderKeyCaps($("save-note-key"), keySymbols(isMac ? "Meta+Enter" : "Control+Enter"));
-$("cancel-note").onclick = () => $("note-dialog").close();
+$("cancel-note").onclick = () => {
+  noteDraft.cancel();
+  $("note-dialog").close();
+};
 $("note-dialog").oncancel = event => {
   if ($("save-note").disabled) event.preventDefault();
 };
@@ -612,13 +626,8 @@ async function saveNote() {
   try {
     const isContext = noteTarget?.type === "context";
     const isGroup = noteTarget?.type === "group";
-    if (isContext) {
-      await call("context.note.set", {contextId: noteTarget.contextId, note: $("tab-note").value});
-    } else if (isGroup) {
-      await call("group.note.set", {groupId: noteTarget.groupId, note: $("tab-note").value});
-    } else {
-      await call("tab.note.set", {tabId: noteTarget.tabId, note: $("tab-note").value});
-    }
+    const {type, ...target} = noteTarget;
+    await noteDraft.saving(() => call(`${type}.note.set`, {...target, note: $("tab-note").value}));
     dialog.close();
     await action(async () => {
       showStatus(
@@ -633,9 +642,12 @@ async function saveNote() {
 }
 
 // Asks for the note and archives this window's context, which closes the window.
+let archiveDraft;
 function showArchiveDialog() {
   showNamed($("archive-title"), t("archiveTitle", "{0}"), savedContextName);
-  $("archive-note").value = savedContextNote;
+  archiveDraft = openDraft(`archive:context:${savedContextId}`, savedContextNote);
+  $("archive-note").oninput = editDraft($("archive-note"), $("archive-draft"), archiveDraft);
+  showParkLoss($("archive-loss"), savedContextDrops, savedContextOlder, () => openMissingTabs($("archive-dialog")));
   $("archive-dialog").showModal();
   $("archive-note").focus();
 }
@@ -643,24 +655,47 @@ function showArchiveDialog() {
 async function archiveThisContext() {
   if (savingContext) return;
   const name = savedContextName;
-  const params = {contextId: savedContextId, note: $("archive-note").value};
+  const params = {contextId: savedContextId, note: $("archive-note").value, ...parkLossParams(savedContextDrops)};
+  let isStale = false;
   $("archive-dialog").close();
   savingContext = true;
   updateSaveButtons();
   await action(async () => {
     try {
-      await call("context.archive", params);
+      await archiveDraft.saving(() => call("context.archive", params));
     } catch (error) {
+      isStale = error.code === "savedTabsNotOpen";
       if (error.code !== "windowNotClosed") throw error;
       showStillOpen(name);
     }
   });
   savingContext = false;
   updateSaveButtons();
+  if (isStale && (await refreshDrops())) showArchiveDialog();
+}
+
+// Closes the question and opens the saved tabs in this window.
+function openMissingTabs(dialog) {
+  dialog.close("");
+  return action(async () => {
+    const {opened} = await call("context.open-missing");
+    showStatus(tp("openedMissingTabs", opened));
+  });
+}
+
+// The background found more saved tabs to lose than this page knew. Returns whether it knows them now.
+async function refreshDrops() {
+  const contexts = await call("context.list").catch(() => []);
+  savedContextDrops = contexts.find(context => context.windowId === windowId)?.drops ?? [];
+  if (savedContextDrops.length) statusLine.clear();
+  return savedContextDrops.length > 0;
 }
 
 renderKeyCaps($("archive-key"), keySymbols(isMac ? "Meta+Enter" : "Control+Enter"));
-$("cancel-archive").onclick = () => $("archive-dialog").close();
+$("cancel-archive").onclick = () => {
+  archiveDraft.cancel();
+  $("archive-dialog").close();
+};
 $("archive-form").onsubmit = event => {
   event.preventDefault();
   void archiveThisContext();
@@ -674,12 +709,14 @@ $("archive-form").onkeydown = event => {
 let nameTarget;
 // The field's value when the dialog opened.
 let nameTabValue = "";
+let tabNameDraft;
 
 function editTabName(tab) {
   nameTarget = tab;
   const input = $("tab-name");
-  input.value = tab.title;
-  nameTabValue = input.value;
+  nameTabValue = tab.title;
+  tabNameDraft = openDraft(`name:tab:${tab.id}`, tab.label ?? "", tab.title);
+  input.oninput = editDraft(input, $("tab-name-draft"), tabNameDraft, () => input.select());
   // A group page's name is its page title, so there is no other title to show or go back to.
   const pageTitle = tab.group ? null : tab.pageTitle;
   $("tab-name-page").textContent = pageTitle ? t("tabNamePageTitle", pageTitle) : "";
@@ -703,7 +740,9 @@ async function saveTabName(name) {
     const tab = nameTarget;
     const before = tab.label || (tab.group ? tab.pageTitle : null);
     const unchanged = name === nameTabValue && !groupPageOutdated(tab);
-    const named = unchanged ? before : (await call("tab.name.set", {tabId: tab.id, name}))?.name || null;
+    const named = unchanged
+      ? before
+      : (await tabNameDraft.saving(() => call("tab.name.set", {tabId: tab.id, name})))?.name || null;
     $("tab-name-dialog").close();
     await action(async () => {
       // A tab that keeps the name it had, or keeps having none, has nothing to report, unless its page caught up.
@@ -719,7 +758,10 @@ async function saveTabName(name) {
   }
 }
 
-$("cancel-tab-name").onclick = () => $("tab-name-dialog").close();
+$("cancel-tab-name").onclick = () => {
+  tabNameDraft.cancel();
+  $("tab-name-dialog").close();
+};
 $("clear-tab-name").onclick = () => saveTabName("");
 $("tab-name-dialog").oncancel = event => {
   if ($("save-tab-name").disabled) event.preventDefault();
@@ -968,7 +1010,15 @@ function openWindowMenu(event) {
       ),
       button("park", "park", t("parkContext")),
       ...(savedContextId
-        ? [{id: "archive", icon: "archive", label: t("archiveMenu"), enabled: !savingContext, run: showArchiveDialog}]
+        ? [
+            {
+              id: "archive",
+              icon: "archive",
+              label: t("archiveMenu"),
+              enabled: !savingContext,
+              run: () => showArchiveDialog(),
+            },
+          ]
         : []),
     ],
   ];
@@ -1200,7 +1250,7 @@ function siteIcon(tab, cache = siteIcons) {
     icon.classList.add("page-icon");
   }
 
-  if (typeof tab.favIconUrl === "string" && /^(https?:|data:image\/|(moz|chrome)-extension:)/i.test(tab.favIconUrl)) {
+  if (typeof tab.favIconUrl === "string" && SHOWN_ICON.test(tab.favIconUrl)) {
     const image = document.createElement("img");
     image.alt = "";
     image.draggable = false;
@@ -1439,6 +1489,8 @@ function focusRow(id) {
   cached.row.scrollIntoView({block: "nearest"});
 }
 
+// The tab that an undo is reopening, until its row shows. It then gets the focus from the row that has it.
+let reopenedRow;
 // The current tab in the latest render.
 let currentId;
 // When the user last pressed or scrolled something in the list, or moved the mouse in it.
@@ -1449,6 +1501,7 @@ let revealTimer;
 const TOUCH_PAUSE = 500;
 
 function touchList() {
+  reopenedRow = undefined;
   touchedAt = Date.now();
   clearTimeout(revealTimer);
 }
@@ -2629,6 +2682,10 @@ function renderTree(tabs) {
   if (hadFocus && !tree.contains(document.activeElement)) {
     rowCache.get(focusedId)?.entry.focus({preventScroll: true});
   }
+  if (byId.has(reopenedRow)) {
+    if (tree.contains(document.activeElement)) focusRow(rowHolding(reopenedRow));
+    reopenedRow = undefined;
+  }
   refreshDropTarget();
 }
 
@@ -2645,6 +2702,8 @@ async function render() {
   moveTargets = sortContexts(contexts, uiLanguage).filter(context => context.id !== current?.id);
   savedContextId = current?.id ?? null;
   savedContextNote = current?.note ?? "";
+  savedContextDrops = current?.drops ?? [];
+  savedContextOlder = current?.older === true;
   $("older-window").hidden = !current?.older;
   const contextName = current?.name ?? "";
   if (savedContextName !== contextName) {
@@ -2773,6 +2832,8 @@ function layoutHeader() {
   }
 }
 
+let contextNameDraft;
+let typedContextName;
 // Switches the header between the context name and its edit field.
 function setRenaming(on, park = false) {
   if (on && (windowId === undefined || savingContext)) return;
@@ -2793,7 +2854,21 @@ function setRenaming(on, park = false) {
   if (parkingUnnamed) showStatus(parkHint, "notice");
   $("context-view").hidden = on;
   $("name-form").hidden = !on;
-  $("name").value = savedContextName ?? "";
+  $("name-draft").hidden = true;
+  if (on) {
+    const key = park
+      ? `park:window:${windowId}`
+      : savedContextId
+        ? `name:context:${savedContextId}`
+        : `name:window:${windowId}`;
+    contextNameDraft = openDraft(key, savedContextName ?? "");
+    typedContextName = editDraft($("name"), $("name-draft"), contextNameDraft, () => {
+      $("name").select();
+      updateSaveButtons();
+    });
+  } else {
+    $("name").value = savedContextName ?? "";
+  }
   updateSaveButtons();
   layoutHeader();
   if (on) {
@@ -2832,10 +2907,12 @@ function showContainers() {
   renderTree(lastTree);
 }
 
-// Asks before parking in the same dialog and words as the palette.
-function confirmPark(name) {
+// Asks before parking in the same dialog and words as the palette. `explains`: also what parking does.
+function confirmPark(name, explains) {
   const dialog = $("park-dialog");
   showNamed($("park-title"), t("paletteParkTitle", "{0}"), name);
+  showParkLoss($("park-loss"), savedContextDrops, savedContextOlder, () => openMissingTabs(dialog));
+  $("park-description").hidden = !explains;
   dialog.returnValue = "";
   return new Promise(resolve => {
     dialog.onclose = () => resolve(dialog.returnValue === "park");
@@ -2857,19 +2934,28 @@ async function saveContext(closing) {
   }
   savingContext = true;
   const ask = closing && (await ParkConfirmPreference.load().catch(() => true));
-  if (ask && !(await confirmPark(name))) {
+  if ((ask || (closing && savedContextDrops.length)) && !(await confirmPark(name, ask))) {
     savingContext = false;
+    updateSaveButtons();
     $(renaming ? "name" : "park").focus();
     return;
   }
   updateSaveButtons();
   let saved = false;
+  let isStale = false;
   await action(async () => {
     try {
-      const result = await call(closing ? "context.park" : "context.bind", {name});
+      const agreed = closing ? parkLossParams(savedContextDrops) : {};
+      const save = async () => {
+        if (closing || !savedContextId) return await call(closing ? "context.park" : "context.bind", {name, ...agreed});
+        await call("context.rename", {contextId: savedContextId, name});
+        return {saved: true};
+      };
+      const result = await (renaming ? contextNameDraft.saving(save) : save());
       saved = result.saved;
       if (saved) showNamedStatus(name, mark => (closing ? t("contextParked", mark) : t("sidebarSaved", mark)));
     } catch (error) {
+      isStale = error.code === "savedTabsNotOpen";
       if (!closing || error.code !== "windowNotClosed") throw error;
       saved = true;
       showStillOpen(name);
@@ -2880,10 +2966,12 @@ async function saveContext(closing) {
   updateSaveButtons();
   // The dialog gave the focus back while the button was disabled.
   if (closing && !saved && document.activeElement === document.body) $(renaming ? "name" : "park").focus();
+  if (isStale && (await refreshDrops())) await saveContext(closing);
 }
 
 $("name").oninput = () => {
   clearNameProblem();
+  typedContextName();
   updateSaveButtons();
 };
 $("name-form").onsubmit = event => {
@@ -2895,7 +2983,10 @@ $("name-form").onkeydown = event => {
   event.preventDefault();
   setRenaming(false);
 };
-$("cancel-rename").onclick = () => setRenaming(false);
+$("cancel-rename").onclick = () => {
+  contextNameDraft.cancel();
+  setRenaming(false);
+};
 $("rename").onclick = () => setRenaming(true);
 $("context-note").onclick = () => (savedContextNote ? toggleContextNote() : editContextNote());
 $("edit-context-note").onclick = () => editContextNote();
@@ -3042,10 +3133,13 @@ for (const event of [
   browser.tabs.onAttached,
   browser.tabs.onDetached,
   browser.windows.onRemoved,
-  browser.storage.onChanged,
 ]) {
   event.addListener(scheduleRender);
 }
+// storage.session has only drafts, which change with every typed letter.
+browser.storage.onChanged.addListener((_changes, area) => {
+  if (area !== "session") scheduleRender();
+});
 // Events from other windows cannot change this window's tree.
 browser.tabs.onCreated.addListener(tab => {
   if (tab.windowId === windowId) scheduleRender();

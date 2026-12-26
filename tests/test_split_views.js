@@ -274,6 +274,88 @@ test("a hidden split view is in front while it changes windows, and then the tab
   assert.equal(firefox.tabs.get(native("d")).discarded, true, "the tab beside it stays unloaded");
 });
 
+// A large branch goes to another window in calls of several unloaded tabs. Loaded tabs and split views have calls of their
+// own, and so do the pinned tabs.
+function largeBranch(options) {
+  const isLoaded = index => [0, 5, 6, 29].includes(index);
+  const branch = Array.from({length: 30}, (_, index) =>
+    tab(`b${index}`, index ? "b0" : null, {
+      discarded: !isLoaded(index),
+      ...(index % 7 === 0 && {note: `Note ${index}`, label: `Name ${index}`}),
+    }),
+  );
+  const pinned = ["p", "p1"].map(id => tab(id, id === "p" ? null : "p", {pinned: true, discarded: true}));
+  const page = setup([...pinned, ...branch, tab("z")], {
+    splits: [["b14", "b15"]],
+    contexts: {trip: {id: "trip", name: "Trip", tabs: [tab("x0", null, {pinned: true}), ...row("x", "y")]}},
+    live: ["home", "trip"],
+    ...options,
+  });
+  const {move} = page.firefox.browser.tabs;
+  const calls = [];
+  page.firefox.browser.tabs.move = (ids, where) => {
+    calls.push([ids].flat().length);
+    return move(ids, where);
+  };
+  const stored = windowId => page.firefox.windowTabs(windowId).map(item => item.metadata);
+  const names = (from, to) => Array.from({length: to - from}, (_, index) => `b${from + index}`).join(" ");
+  const moved = `${names(0, 14)} [b14 b15] ${names(16, 30)}`;
+  return {...page, calls, stored, moved};
+}
+
+test("a large branch goes to another window in a few calls, in order, with everything stored for its tabs (#427)", async () => {
+  for (const [where, expected] of [
+    [{}, moved => `x0 p p1 x y ${moved}`],
+    [{targetId: "x", position: "after"}, moved => `x0 p p1 x ${moved} y`],
+  ]) {
+    const {request, strip, otherId, calls, stored, moved, windowId} = largeBranch();
+    const before = new Map(stored(windowId).map(node => [node.id, node]));
+    await request("tab.move", {tabIds: ["p", "b0"], includeDescendants: true, targetWindowId: otherId, ...where});
+    assert.equal(strip(otherId), expected(moved));
+    assert.equal(strip(), "z");
+    // p p1, b0, b1 to b4, b5, b6, b7 to b13, the split view, b16 to b25, b26 to b28, b29.
+    assert.deepEqual(calls, [2, 1, 4, 1, 1, 7, 2, 10, 3, 1]);
+    for (const node of stored(otherId).filter(({id}) => before.has(id))) {
+      const {parentId, note, label} = before.get(node.id);
+      assert.deepEqual([node.parentId, node.note, node.label], [parentId, note, label], node.id);
+    }
+  }
+});
+
+test("a move of a large branch that fails or loses a tab half-way brings every tab back (#427)", async () => {
+  for (const isClosed of [false, true]) {
+    const {firefox, background, windowId, otherId, strip, native, stored, calls} = largeBranch();
+    const victim = native("b22");
+    const before = stored(windowId);
+    const wanted = strip();
+    if (isClosed) {
+      const {move} = firefox.browser.tabs;
+      firefox.browser.tabs.move = async (ids, where) => {
+        if ([ids].flat().includes(victim) && firefox.tabs.has(victim)) await firefox.browser.tabs.remove(victim);
+        return move(ids, where);
+      };
+    } else {
+      let hasFailed = false;
+      firefox.fault.tabsMove = id => {
+        if (id !== victim || hasFailed) return false;
+        hasFailed = true;
+        return true;
+      };
+    }
+    const params = {windowId, tabIds: ["b0"], includeDescendants: true, targetWindowId: otherId};
+    const reply = await background.request("tab.move", params);
+    assert.equal(reply.ok, false);
+    assert.ok(calls.length > 3, "some tabs had moved");
+    assert.equal(strip(), isClosed ? wanted.replace(" b22", "") : wanted);
+    assert.equal(strip(otherId), "x0 x y");
+    const expected = before.filter(({id}) => !isClosed || id !== "b22");
+    assert.deepEqual(
+      stored(windowId).map(({id, parentId, note, label}) => [id, parentId, note ?? "", label ?? null]),
+      expected.map(({id, parentId, note, label}) => [id, parentId, note ?? "", label ?? null]),
+    );
+  }
+});
+
 test("a move that fails brings both tabs back together", async () => {
   const {firefox, background, windowId, otherId, strip} = setup(letters, {
     splits: [["b", "c"]],

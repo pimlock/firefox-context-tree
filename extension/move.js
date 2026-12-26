@@ -19,6 +19,16 @@ browser.windows.onRemoved.addListener(windowId => {
   for (const [tabId, id] of leavingTabs) if (id === windowId) leavingTabs.delete(tabId);
 });
 
+// Native ID of each open tab that has changed windows -> the window that it went to last.
+const newWindowIds = new Map();
+browser.tabs.onAttached.addListener((tabId, {newWindowId}) => newWindowIds.set(tabId, newWindowId));
+browser.tabs.onRemoved.addListener(tabId => newWindowIds.delete(tabId));
+
+// Whether the tab, which was in the window, has closed or gone to another one.
+function hasLeftWindow({tabId}, windowId) {
+  return removedTabIds.has(tabId) || (newWindowIds.get(tabId) ?? windowId) !== windowId;
+}
+
 // Waits until the closed tabs of the window have left the strip, before tabs move or open there at an index. The tree
 // doesn't have them, so until then its indexes are too low for Firefox. Costs nothing if no tab has closed since the last
 // call.
@@ -53,6 +63,24 @@ async function moveNativeTabs(unit, windowId, index) {
     invariant(moved && moved.windowId === windowId, "moveFailed", tab.title);
   }
   return result[0];
+}
+
+// Unloaded tabs that go to another window in one call. It saves most of the time, which is spent between the calls. Loaded
+// tabs gain little, and Firefox's window would freeze for longer.
+const MOVED_ACROSS_AT_ONCE = 10;
+
+// Puts tabs that go to another window in rows that moveNativeTabs can move in one call. A loaded tab and a split view move
+// by themselves, and pinned tabs go to another place than the others. `unloaded` has native IDs.
+function rowsAcross(tabs, unloaded) {
+  const rows = [];
+  const canJoin = unit => unloaded.has(unit[0].tabId) && !unit[0].splitId;
+  for (const unit of splitUnits(tabs)) {
+    const row = rows.at(-1);
+    const joins = row?.length < MOVED_ACROSS_AT_ONCE && row[0].pinned === unit[0].pinned;
+    if (joins && canJoin(row) && canJoin(unit)) row.push(...unit);
+    else rows.push([...unit]);
+  }
+  return rows;
 }
 
 // Firefox loses the pages of a split view that was shown before and is hidden when it changes windows: both tabs arrive
@@ -255,23 +283,25 @@ async function moveTabs(
         if (blank) await browser.sessions.setWindowValue(windowId, BLANK_TAB_KEY, blank.id);
       }
     }
+    const unloaded = new Set((await browser.tabs.query({windowId, discarded: true})).map(tab => tab.id));
+    const rows = rowsAcross(transferred, unloaded);
     if (placementTarget) {
       const at = placementIndex(destinationTree, placementTarget.id, position);
       let pinnedIndex = Math.min(at, pinned);
       let unpinnedIndex = groupSlot(destinationTree, Math.max(at, pinned), placementTarget.groupId);
-      for (const unit of splitUnits(transferred)) {
-        if (unit[0].pinned) {
-          await moveNativeTabs(unit, destinationWindowId, pinnedIndex);
-          pinnedIndex += unit.length;
+      for (const row of rows) {
+        if (row[0].pinned) {
+          await moveNativeTabs(row, destinationWindowId, pinnedIndex);
+          pinnedIndex += row.length;
         } else {
-          await moveNativeTabs(unit, destinationWindowId, unpinnedIndex);
+          await moveNativeTabs(row, destinationWindowId, unpinnedIndex);
         }
-        unpinnedIndex += unit.length;
+        unpinnedIndex += row.length;
       }
     } else {
-      for (const unit of splitUnits(transferred)) {
-        await moveNativeTabs(unit, destinationWindowId, unit[0].pinned ? pinned : -1);
-        if (unit[0].pinned) pinned += unit.length;
+      for (const row of rows) {
+        await moveNativeTabs(row, destinationWindowId, row[0].pinned ? pinned : -1);
+        if (row[0].pinned) pinned += row.length;
       }
     }
 

@@ -312,6 +312,35 @@ export default async function narrowSidebar(ctx) {
       await page.keyboard.press("Escape");
       await page.waitForSelector("dialog[open]", {hidden: true});
     }
+
+    // A note that was typed but not saved, while another was saved (#460).
+    await page.evaluate(`(() => {
+      const {id} = lastTree.find(tab => tab.title === ${JSON.stringify(PARENT)});
+      Drafts.put("note:tab:" + id, {text: "Ask for a crib and a late check-in", saved: "other", at: Date.now()});
+    })()`);
+    await menu(PARENT, "menuEditNote");
+    await look(page, `${at}-draft`);
+    const draftLines = () =>
+      page.$eval(
+        "#note-draft",
+        line => new Set([...line.children].map(node => Math.round(node.getBoundingClientRect().top / 9))).size,
+      );
+    check(`${at}: the draft is offered in one line`, (await draftLines()) === 1, await draftLines());
+    await textZoom(ctx, page, 2);
+    const draft = await page.$eval("#note-dialog", dialog => {
+      const edge = dialog.getBoundingClientRect().right;
+      const parts = [...dialog.querySelectorAll("#note-draft > *")];
+      return {
+        sideways: dialog.scrollWidth - dialog.clientWidth,
+        cut: parts.filter(node => node.getBoundingClientRect().right > edge).length,
+        text: parts[0].clientWidth,
+      };
+    });
+    check(`${at}: the offered draft fits with 200% text`, draft.sideways <= 0 && !draft.cut && draft.text > 60, draft);
+    await ctx.shot(page, `${at}-draft-large-text`);
+    await textZoom(ctx, page, 1);
+    await page.keyboard.press("Escape");
+    await page.waitForSelector("dialog[open]", {hidden: true});
     await page.close();
   }
   log("problems", problems);

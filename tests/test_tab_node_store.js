@@ -460,6 +460,128 @@ test("a copy that has no value yet when Firefox reports it keeps the name and no
   assert.equal(firefox.tabs.get(copy.id).metadata.id, ownId);
 });
 
+// Firefox gives a copy the other tab's value only once that tab's page has answered, which takes as long as the page is
+// busy. Then it reports the copy's title and address.
+async function lateCopy(firefox, id, h, meanwhile = async () => {}) {
+  const copy = await firefox.browser.tabs.duplicate(id, {active: false});
+  const item = firefox.tabs.get(copy.id);
+  const {url} = item;
+  const value = structuredClone(item.metadata);
+  delete item.metadata;
+  Object.assign(item, COPY_LOOKS);
+  firefox.events.tabs.onCreated.fire(structuredClone(item));
+  const report = changes => firefox.events.tabs.onUpdated.fire(copy.id, changes, structuredClone(item));
+  await h.idle();
+  await wait(5);
+  // The empty page that a new tab starts with can be complete before.
+  item.status = "complete";
+  report({status: "complete"});
+  await h.idle();
+  item.status = "loading";
+  await meanwhile(copy.id);
+  return {
+    id: copy.id,
+    arrives: (beforeReport = () => {}) => {
+      item.metadata = value;
+      beforeReport();
+      report({title: item.title});
+    },
+    loads: async () => {
+      Object.assign(item, {url, status: "complete"});
+      report({url, status: "loading"});
+      report({status: "complete"});
+      await h.idle();
+      await wait(5);
+      await h.idle();
+    },
+  };
+}
+
+for (const move of [null, "before Firefox reports the title", "right after it", "after the page has loaded"]) {
+  test(`a copy of a busy page keeps the name and note it was made with${move ? `, when it moves ${move}` : ""} (#440)`, async () => {
+    for (const read of ["nothing", "the tree", "a view", "the tree and a view"]) {
+      const {firefox, windowId, id, h} = sourceTab(createClock(5000));
+      await firefox.browser.windows.update(windowId, {focused: true});
+      await h.idle();
+      let shownId;
+      const copy = await lateCopy(firefox, id, h, async copyId => {
+        if (read.includes("tree")) {
+          shownId = (await h.request("tree.get", {windowId})).result.find(tab => tab.tabId === copyId).id;
+        }
+        if (read.includes("view")) {
+          await firefox.browser.tabs.update(copyId, {active: true});
+          firefox.events.tabs.onActivated.fire({windowId, tabId: copyId, previousTabId: id});
+          await h.idle();
+        }
+      });
+      let moved;
+      copy.arrives(() => {
+        if (move === "before Firefox reports the title") moved = moveToWindow(firefox, copy.id);
+      });
+      if (move === "right after it") moved = moveToWindow(firefox, copy.id);
+      await copy.loads();
+      if (move === "after the page has loaded") moved = moveToWindow(firefox, copy.id);
+      if (moved) {
+        await wait(20);
+        moved.finish();
+        await movesStored(h);
+        await wait(5);
+        await h.idle();
+      }
+      const stored = plain(firefox.tabs.get(copy.id).metadata);
+      const [shown] = (await h.request("tree.get", {windowId: moved?.windowId ?? windowId})).result.filter(
+        tab => tab.tabId === copy.id,
+      );
+      for (const {label, note, openedAt} of [stored, shown]) {
+        assert.deepEqual([label, note, openedAt], ["Name", "Note", 5000], read);
+      }
+      assert.notEqual(stored.id, "a", read);
+      assert.equal(stored.id, shown.id, read);
+      if (shownId) assert.equal(stored.id, shownId, "the ID that was shown first stays");
+      assert.equal(firefox.tabs.get(id).metadata.id, "a", read);
+    }
+  });
+}
+
+test("what the user or Context Tree gives a copy before Firefox does stays (#440)", async () => {
+  const {firefox, windowId, id, h} = sourceTab(createClock(5000));
+  await h.idle();
+  const copy = await lateCopy(firefox, id, h, async copyId => {
+    const {result} = await h.request("tree.get", {windowId});
+    const {id: tabId} = result.find(tab => tab.tabId === copyId);
+    assert.equal((await h.request("tab.note.set", {windowId, tabId, note: "Mine"})).ok, true);
+  });
+  copy.arrives();
+  await copy.loads();
+  const {label, note} = plain(firefox.tabs.get(copy.id).metadata);
+  assert.deepEqual([label, note], ["Name", "Mine"]);
+});
+
+test("a new tab that is no copy is stored once its page has an address, and when it takes too long (#440)", async () => {
+  for (const isSlow of [false, true]) {
+    const timers = [];
+    const firefox = createFirefox({clock: createClock(5000)});
+    const {windowId} = firefox.openWindow([{url: "https://example.com/a", active: true, metadata: node("a")}]);
+    const setOwn = (run, ms) => (ms >= 5000 ? timers.push(run) : setTimeout(run, ms));
+    const h = loadBackground(firefox, {globals: {setTimeout: setOwn}});
+    await h.idle();
+    const created = await firefox.browser.tabs.create({windowId, ...COPY_LOOKS});
+    const item = firefox.tabs.get(created.id);
+    firefox.events.tabs.onCreated.fire(structuredClone(item));
+    const tab = (await h.request("tree.get", {windowId})).result.find(({tabId}) => tabId === created.id);
+    await h.request("tab.note.set", {windowId, tabId: tab.id, note: "Mine"});
+    if (isSlow) for (const run of timers.splice(0)) run();
+    else {
+      item.url = "https://example.com/new";
+      firefox.events.tabs.onUpdated.fire(created.id, {url: item.url}, structuredClone(item));
+    }
+    await wait(5);
+    await h.idle();
+    const {id, note} = plain(item.metadata);
+    assert.deepEqual([id, note], [tab.id, "Mine"]);
+  }
+});
+
 test("a copy made by Firefox was opened when it was made, and has not been viewed (#318)", async () => {
   // The sidebar can read the tree before the copy's own turn comes.
   for (const isRead of [false, true]) {

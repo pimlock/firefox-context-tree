@@ -2,6 +2,8 @@
 # Run Context Tree's checks. With no arguments, runs every check in order.
 #   scripts/test.sh            # js, jslint, python, pylint, lint
 #   scripts/test.sh js python  # only the named checks
+#   scripts/test.sh js-closing # opt-in, CI runs it: js again, with every tab that a test closes kept in the strip for a
+#                              # while, as Firefox's closing animation does
 #   scripts/test.sh rust       # opt-in: context-tree fmt, clippy and unit tests, then the contract, MCP and Alfred
 #                              # tests against the release binary (python skips those when the binary is not built)
 #   scripts/test.sh e2e        # opt-in: drives the extension in a real Firefox in a Linux container (needs Docker)
@@ -25,6 +27,11 @@ need() {
 run_js() {
   echo "==> JavaScript tests (node --test)"
   node --test tests/*.js
+}
+
+run_js_closing() {
+  echo "==> JavaScript tests with Firefox's closing animation (node --test)"
+  CT_ANIMATED_CLOSES=1 node --test tests/*.js
 }
 
 run_jslint() {
@@ -108,6 +115,7 @@ checks=("$@")
 for check in "${checks[@]}"; do
   case "$check" in
     js) run_js ;;
+    js-closing) run_js_closing ;;
     jslint) run_jslint ;;
     python) run_python ;;
     pylint) run_pylint ;;
@@ -118,7 +126,7 @@ for check in "${checks[@]}"; do
     chrome) run_chrome ;;
     chrome-e2e) run_chrome_e2e ;;
     *)
-      echo "Unknown check: $check (expected js, jslint, python, pylint, lint, rust, e2e, desktop, chrome or chrome-e2e)" >&2
+      echo "Unknown check: $check (expected js, js-closing, jslint, python, pylint, lint, rust, e2e, desktop, chrome or chrome-e2e)" >&2
       exit 2
       ;;
   esac

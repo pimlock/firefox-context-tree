@@ -1156,6 +1156,8 @@ test("a reopened tab keeps its place when the tabs on both sides of it changed p
     await tree(h, windowId);
     await h.firefox.browser.tabs.remove(tabIds[2]);
     await h.idle();
+    // The user moves it after the animation, so the index counts the open tabs.
+    h.firefox.finishClosing();
     await h.firefox.browser.tabs.move(tabIds[from], {windowId, index: to});
     await h.idle();
     await reopenWith(h, windowId, ["firefox"]);

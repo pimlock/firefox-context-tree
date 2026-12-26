@@ -509,14 +509,45 @@ test("an auto-save saves the blank tab of an empty context once the user pins or
         await h.request(method, {windowId, tabId: blank.id, ...params});
         await pass(h, 8000);
         assert.deepEqual(ids(h, id), [blank.id], what);
-        // A second change is saved too.
+        // Later changes are saved too, also those that leave the tab blank.
+        const [other] = Object.keys(actions).filter(name => name !== method);
+        await h.request(other, {windowId, tabId: blank.id, ...actions[other]});
+        await pass(h, 8000);
+        const fields = () => stored(h, id).tabs.map(({note, pinned, folded}) => [note, pinned, folded]);
+        assert.deepEqual(fields(), [["", true, true]], what);
         await h.request("tab.note.set", {windowId, tabId: blank.id, note: "Later"});
         await pass(h, 8000);
-        const [saved] = stored(h, id).tabs;
-        assert.deepEqual([saved.note, saved.pinned, saved.folded], ["Later", !!params.pinned, !!params.folded], what);
+        assert.deepEqual(fields(), [["Later", true, true]], what);
       }
     }
   }
+});
+
+test("an auto-save does not look at a window that returns to its saved tabs (#432)", async () => {
+  const h = await settled(setup({reopenedPagesLoad: true}));
+  const older = windowOf(h);
+  await closeWindow(h, older);
+  await pass(h, 20000);
+  await h.firefox.browser.sessions.restore(`closed-window-${older}`);
+  await h.idle();
+  const windowId = windowOf(h);
+  // As while its pages load.
+  h.run(`waitForWindow(${windowId}, "work", true)`);
+  assert.ok(stored(h).tabs.length > 1);
+  let reads = 0;
+  for (const [area, name] of [
+    [h.firefox.browser.storage.local, "get"],
+    [h.firefox.browser.tabs, "query"],
+    [h.firefox.browser.windows, "getAll"],
+  ]) {
+    const read = area[name];
+    area[name] = (...args) => {
+      reads++;
+      return read(...args);
+    };
+  }
+  await h.run(`saveOpenContexts([${windowId}])`);
+  assert.ok(reads <= 2, `${reads} reads`);
 });
 
 test("an empty tab that was opened and closed does not stay saved", async () => {
@@ -1232,6 +1263,7 @@ const CLOSINGS = {
   "a save by the user": (h, windowId) => h.request("context.save", {windowId}),
   parking: (h, windowId) => h.request("context.park", {windowId}),
   "Move to…": (h, windowId) => h.request("tab.move", {windowId, contextId: "home", tabIds: ["other"]}),
+  Switch: (h, windowId) => h.request("context.switch", {windowId, contextId: "parked"}),
 };
 for (const [name, act] of Object.entries(CLOSINGS)) {
   test(`a window that closes at any moment of ${name} is current when it comes back`, async () => {
@@ -1240,6 +1272,7 @@ for (const [name, act] of Object.entries(CLOSINGS)) {
       const contexts = {
         work: {id: "work", name: "Work", tabs: tree()},
         home: {id: "home", name: "Home", tabs: [tab("h", null, {active: true})]},
+        parked: {id: "parked", name: "Parked", tabs: [tab("p1", null, {active: true}), tab("p2")]},
       };
       let h = await settled(setup({contexts, live: ["work", "home"]}));
       parkedWindowsReopen(h);
@@ -1267,6 +1300,90 @@ for (const [name, act] of Object.entries(CLOSINGS)) {
     assert.ok(moments >= 3, `${moments} moments`);
   });
 }
+
+test("a window that is older than its context says so until it is saved (#356)", async () => {
+  const h = await settled(setup());
+  parkedWindowsReopen(h);
+  const first = windowOf(h);
+  const listed = async windowId => {
+    const {older, windowId: id} = (await ask(h, "context.list", {windowId})).find(context => context.id === "work");
+    return {older, windowId: id};
+  };
+  assert.deepEqual(await listed(first), {older: false, windowId: first});
+  await ask(h, "context.park", {windowId: first});
+  assert.deepEqual(await listed(first), {older: false, windowId: null}, "no window");
+  const {windowId: current} = await ask(h, "context.open", {contextId: "work"});
+  await pass(h, 700);
+  await ask(h, "tab.note.set", {windowId: current, tabId: "b", note: "Honey"});
+  await pass(h, 700);
+  const older = await reopenWindow(h, first);
+  // At once, before an auto-save has looked at the window, and later.
+  for (const time of [0, 700, 20000]) {
+    await pass(h, time);
+    assert.deepEqual(await listed(older), {older: true, windowId: older}, `${time} ms`);
+    assert.deepEqual(await listed(current), {older: false, windowId: current}, `${time} ms`);
+  }
+  // The window that is parked is the latest one from then on, and the other one is older.
+  await ask(h, "context.park", {windowId: older});
+  assert.deepEqual(await listed(current), {older: true, windowId: current});
+  const again = await reopenWindow(h, older);
+  await pass(h, 700);
+  assert.deepEqual(await listed(again), {older: false, windowId: again});
+});
+
+test("a window that comes back after an update from a version without window names does not say it is older (#356)", async () => {
+  const before = await settled(setup());
+  parkedWindowsReopen(before);
+  const windowId = windowOf(before);
+  await ask(before, "context.park", {windowId});
+  // As 0.30.0 leaves it: neither the context nor its window has a name.
+  delete stored(before).window;
+  const {sessions} = before.firefox.browser;
+  const {restore} = sessions;
+  sessions.restore = async id => {
+    const result = await restore(id);
+    delete before.firefox.windows.get(result.window.id).values.contextWindow;
+    return result;
+  };
+  const h = await restart(before);
+  await pass(h, 20000);
+  const reopened = await reopenWindow(h, windowId);
+  const older = async () => (await ask(h, "context.list", {windowId: reopened}))[0].older;
+  for (const time of [0, 700, 20000]) {
+    await pass(h, time);
+    assert.equal(await older(), false, `${time} ms`);
+  }
+});
+
+test("a tab stays saved when its copy moves out of an older window (#403)", async () => {
+  const contexts = {
+    work: {id: "work", name: "Work", tabs: tree()},
+    home: {id: "home", name: "Home", tabs: [tab("h", null, {active: true})]},
+  };
+  const h = await settled(setup({contexts, live: ["work", "home"]}));
+  parkedWindowsReopen(h);
+  const first = windowOf(h);
+  await ask(h, "context.park", {windowId: first});
+  const {windowId: current} = await ask(h, "context.open", {contextId: "work"});
+  await pass(h, 700);
+  const older = await reopenWindow(h, first);
+  await pass(h, 700);
+  await ask(h, "tab.note.set", {windowId: current, tabId: "b", note: "Honey"});
+  await pass(h, 700);
+  const before = structuredClone(stored(h).tabs);
+  await ask(h, "tab.move", {windowId: older, contextId: "home", tabIds: ["b", "other"]});
+  assert.deepEqual(stored(h).tabs, before, "the current window still has both");
+  assert.deepEqual(ids(h, "home"), ["h", "b", "other"]);
+  await closeWindow(h, current);
+  await pass(h, 20000);
+  assert.deepEqual(stored(h).tabs, before);
+  assert.equal(nodeOf(h, "b").note, "Honey");
+
+  // Without a copy elsewhere, a tab that moves leaves the context, also from an older window.
+  await ask(h, "tab.move", {windowId: older, contextId: "home", tabIds: ["a1"]});
+  await pass(h, 20000);
+  assert.deepEqual(ids(h), ["root", "a", "b", "other"]);
+});
 
 test("a tab moved out of an older window keeps the name, note and folding that its context has (#354)", async () => {
   const contexts = {
@@ -1637,9 +1754,40 @@ test("a window that 0.30.0 opened, after going back to it, is saved like any oth
   await update(old, native(old, "b").id, {url: page("visited"), title: "Visited"});
   const again = await updated(old);
   stored(again).window = window;
-  await pass(again, 20000);
+  for (const time of [0, 20000]) {
+    await pass(again, time);
+    const [{older}] = await ask(again, "context.list", {windowId});
+    assert.equal(older, false, `it is not called older, ${time} ms after the start`);
+  }
   assert.equal(nodeOf(again, "b").url, page("visited"));
   await isFollowed(again, windowId);
+});
+
+test("a window that 0.30.0 opened and did not save, after going back to it, is not called older (#356)", async () => {
+  for (const isRestored of [false, true]) {
+    const h = await settled(setup());
+    parkedWindowsReopen(h);
+    await ask(h, "context.park", {windowId: windowOf(h)});
+    // Still the name of the window that was parked.
+    const {window, savedAt} = stored(h);
+    assert.equal(window.savedAt, savedAt);
+    const old = {firefox: h.firefox, timers: [], globals: {setTimeout: () => 0, clearTimeout() {}}};
+    for (const group of Object.values(h.firefox.events)) for (const event of Object.values(group)) event.listeners = [];
+    Object.assign(old, loadOld(h.firefox, {globals: old.globals}));
+    let windowId = await openOld(old);
+    if (isRestored) await closeWindow(old, windowId);
+    const again = await updated(old);
+    Object.assign(stored(again), {window, savedAt});
+    if (isRestored) {
+      await pass(again, 700);
+      windowId = await reopenOld(again, windowId);
+    }
+    for (const time of [0, 700, 20000]) {
+      await pass(again, time);
+      const [{older}] = await ask(again, "context.list", {windowId});
+      assert.equal(older, false, `restored later: ${isRestored}, ${time} ms`);
+    }
+  }
 });
 
 // Random work in 0.30.0, the update, and random work after it. Each address, note and name has a number that counts up, so
@@ -1990,6 +2138,8 @@ async function restart(h, stopAfter = Infinity) {
 function sessionFile({firefox}) {
   const {windows, tabs} = structuredClone({windows: firefox.windows, tabs: firefox.tabs});
   return () => {
+    // After a crash, no tab is still closing.
+    firefox.finishClosing();
     for (const [id, win] of windows) if (firefox.windows.has(id)) firefox.windows.set(id, structuredClone(win));
     const isOld = item => windows.has(item.windowId) && firefox.windows.has(item.windowId);
     for (const [id, item] of [...firefox.tabs]) if (isOld(item)) firefox.tabs.delete(id);
@@ -2353,7 +2503,12 @@ async function randomWork(seed, steps = 25) {
       message,
     );
   assert.equal(inOrder(pruned), inOrder(shownTabs), message);
-  if (!closedPins.size) assert.equal(shownTree(pruned, message), shownTree(shownTabs, message), message);
+  // While the user has the tabs in another order than the tree, for example a child away from its parent, putting closed
+  // tabs back into the list can also put these in the tree's order. The sidebar shows the same tree for both.
+  const isInTreeOrder = shownTree(h.sandbox.stripOrder(shownTabs), message) === shownTree(shownTabs, message);
+  if (!closedPins.size && (isInTreeOrder || last.every(node => shownIds.has(node.id)))) {
+    assert.equal(shownTree(pruned, message), shownTree(shownTabs, message), message);
+  }
 }
 
 // Pages load in two windows of a context, one that came back and one that had opened blank, while the background's work
@@ -2435,9 +2590,11 @@ test("random timing: a page is saved soon after it loads, however slow the backg
 
 test("random work in several windows: only the current window, and the user's changes, replace saved data", async () => {
   // Four of the last numbers once ended with older data, one with a loop of parents, and two with a tab that jumped to the
-  // top level when an older window brought back its closed parent. One kept a closed tab as a parent.
-  for (const seed of [...Array(120).keys(), 3780, 4112, 8234, 12068, 221413, 43862, 901481, 8004657])
-    await randomWork(seed);
+  // top level when an older window brought back its closed parent. One kept a closed tab as a parent. In the last one, the
+  // test took the current window for an older one, after it closed between two crashes (#405). The last three
+  // are saved in another order that shows the same tree.
+  const known = [3780, 4112, 8234, 12068, 221413, 43862, 901481, 8004657, 11009389, 2894695, 3383358, 27006595];
+  for (const seed of [...Array(120).keys(), ...known]) await randomWork(seed);
 });
 
 test("a tab dragged to another context's window moves there in one write; one dragged to an unnamed window stays saved", async () => {

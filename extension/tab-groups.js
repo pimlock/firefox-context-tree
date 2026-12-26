@@ -136,12 +136,15 @@ async function dissolveGroups(windowId, closing) {
   const ids = new Set(closing.map(tab => tab.tabId));
   const tabs = (await browser.tabs.query({windowId})).filter(tab => tab.groupId > 0);
   if (!tabs.length) return [];
-  const staying = new Set(tabs.filter(tab => !ids.has(tab.id)).map(tab => tab.groupId));
+  // Firefox still lists a tab that is closing already.
+  const isStaying = ({id}) => !ids.has(id) && !removedTabIds.has(id);
+  const staying = new Set(tabs.filter(isStaying).map(tab => tab.groupId));
   const groups = (await windowGroups(windowId)).filter(group => !staying.has(group.id));
   const dissolved = new Set(groups.map(group => group.id));
-  const leaving = tabs.filter(tab => dissolved.has(tab.groupId)).map(tab => tab.id);
+  const leaving = tabs.filter(tab => ids.has(tab.id) && dissolved.has(tab.groupId)).map(tab => tab.id);
   if (leaving.length) await browser.tabs.ungroup(leaving);
   for (const id of leaving) tabGroupIds.delete(id);
+  for (const id of dissolved) closedGroupIds.add(id);
   return groups;
 }
 
@@ -213,10 +216,33 @@ async function regroupReopenedTabs() {
 // Native tab ID -> its group, for tabs.onRemoved, which does not tell. A tab that changes windows leaves its group
 // without a tabs.onUpdated event, while the tabs of a group that moves stay in it.
 const tabGroupIds = new Map();
+// Group ID -> its details, as Firefox reported them last. Without the closing animation, a group is gone when Firefox tells
+// that its last tab closed.
+const knownGroups = new Map();
+
+function noteGroup(group) {
+  knownGroups.delete(group.id);
+  knownGroups.set(group.id, group);
+  if (knownGroups.size > CLOSED_GROUP_LIMIT) knownGroups.delete(knownGroups.keys().next().value);
+}
+
+browser.tabGroups.onCreated.addListener(noteGroup);
+browser.tabGroups.onUpdated.addListener(noteGroup);
+void browser.tabGroups
+  .query({})
+  .then(groups => {
+    for (const group of groups) if (!knownGroups.has(group.id)) noteGroup(group);
+  })
+  .catch(() => {});
+
+// IDs of the groups that are gone because their last tab closed. The user ungrouped the others.
+const closedGroupIds = new Set();
 
 function noteTabGroup({id, groupId}) {
-  if (groupId > 0) tabGroupIds.set(id, groupId);
-  else tabGroupIds.delete(id);
+  if (groupId > 0) {
+    tabGroupIds.set(id, groupId);
+    closedGroupIds.delete(groupId);
+  } else tabGroupIds.delete(id);
 }
 
 // IDs of the groups that closed with their windows, until their records say so.
@@ -243,13 +269,15 @@ function rememberClosedTab(tabId, id, isWindowClosing) {
   tabGroupIds.delete(tabId);
   if (groupId && isWindowClosing) return noteGroupWindowClosed(groupId);
   if (!groupId || !id) return;
+  // Both are asked now: a long command can hold the queue up until the group is gone, or has been ungrouped.
+  if (![...tabGroupIds.values()].includes(groupId)) closedGroupIds.add(groupId);
+  const asked = browser.tabGroups.get(groupId).catch(() => null);
   void serialize(async () => {
     const note = (await groupNotes()).get(groupId);
-    const group = await browser.tabGroups.get(groupId).catch(() => null);
-    if (group) return rememberClosedGroups([groupRecord(group, note)], [{id, groupId}], true);
-    // The last open tab of a group that has other closed tabs: the group closed with it, and nobody ungrouped it.
-    const earlier = (await closedGroups()).find(item => item.group.id === groupId);
-    if (earlier) await rememberClosedGroups([{...earlier.group, note: note ?? ""}], [{id, groupId}]);
+    const group = (await asked) ?? knownGroups.get(groupId);
+    const earlier = (await closedGroups()).find(item => item.group.id === groupId)?.group;
+    const details = group ? groupRecord(group, note) : earlier && {...earlier, note: note ?? ""};
+    if (details) await rememberClosedGroups([details], [{id, groupId}], !closedGroupIds.has(groupId));
   }).catch(() => {});
 }
 
@@ -282,6 +310,7 @@ async function reorderTabs(windowId, tree, desired, moving) {
   const groups = [];
   const isOpen = tab => !removedTabIds.has(tab.tabId);
   for (let now = tree, wanted = desired; ; ) {
+    await closedTabsLeft(windowId);
     try {
       const moved = now.filter(tab => ids.has(tab.id));
       if (await moveInOrder(windowId, now, wanted, moved, groups)) {
@@ -384,6 +413,7 @@ async function createGroup({windowId, tabIds, includeDescendants = true, title, 
     while (root.parentId) root = byId.get(root.parentId);
     const grouped = new Set(targets.map(tab => tab.id));
     if (!grouped.has(root.id)) {
+      await closedTabsLeft(windowId);
       const rest = (await windowTree(windowId)).filter(tab => tab.groupId !== groupId);
       // The tab at the top can have closed meanwhile.
       if (rest.some(tab => tab.id === root.id)) {
@@ -482,6 +512,7 @@ async function moveGroup({groupId, tabIds: _, includeDescendants: __, ...params}
 async function placeGroup({windowId, groupId, targetId, targetGroupId, position}) {
   invariant(["before", "after"].includes(position), "invalidPlacement");
   await openGroup(windowId, groupId);
+  await closedTabsLeft(windowId);
   const tree = await windowTree(windowId);
   const rest = tree.filter(tab => tab.groupId !== groupId);
   const target = tree.find(tab => tab.id === targetId);

@@ -15,6 +15,9 @@ const GROUP_NOTE_LIMIT = 200;
 const CLOSED_GROUPS_KEY = "closedGroups.v1";
 const CLOSED_GROUP_LIMIT = 200;
 const CLOSED_GROUP_TAB_LIMIT = 500;
+// Moving many tabs in one call takes a fraction of the time of one call each, but Firefox's window does nothing else
+// meanwhile, so a large branch moves in parts.
+const MOVED_AT_ONCE = 50;
 const GROUP_COLORS = new Set(["blue", "purple", "cyan", "orange", "yellow", "pink", "green", "grey", "red"]);
 
 function groupRecord({id, title, color, collapsed}, note) {
@@ -238,7 +241,7 @@ function rememberClosedTab(tabId, id, isWindowClosing) {
 }
 
 // Moves the tabs of a window from the `tree` order to the `desired` one, where some tabs may have a new group. Without
-// groups it makes the fewest moves; with groups it moves only the `moving` tabs, because a tab that moves alone leaves
+// groups it moves the fewest tabs; with groups it moves only the `moving` tabs, because a tab that moves alone leaves
 // its group. Firefox removes a group when its last tab leaves, so a group that keeps its tabs moves as one. The two tabs
 // of a split view move as one, and stay next to each other whatever `desired` says.
 async function reorderTabs(windowId, tree, desired, moving) {
@@ -269,17 +272,20 @@ async function reorderTabs(windowId, tree, desired, moving) {
       await moveNativeTabs(unit, windowId, index);
     }
   }
-  const moves = grouped ? blockMoves(from, to, ids, whole) : nativeMoves(from, to);
-  for (const {id, groupId, index} of tabMoves(moves, from, sizes, whole)) {
+  const moves = blockMoves(from, to, grouped ? ids : new Set(nativeMoves(from, to).map(({id}) => id)), whole);
+  // Firefox can end a split view that moves in one call with other tabs. It can also add a tab to the group it lands
+  // beside. If that group moves later, the tab must not go with it, so it leaves before the next one moves.
+  const isAlone = id => wholeIds.size > 0 || sizes.get(id) > 1;
+  for (const {ids: keys, groupId, index} of joinedMoves(tabMoves(moves, from, sizes, whole), MOVED_AT_ONCE, isAlone)) {
     if (groupId) {
       await browser.tabGroups.move(groupId, {index});
       continue;
     }
-    const unit = units.get(id);
-    const moved = await moveNativeTabs(unit, windowId, index);
-    // Firefox can add a tab to the group it lands beside. If that group moves later, the tab must not go with it.
+    const [id] = keys;
+    const tabs = keys.flatMap(key => units.get(key));
+    const moved = await moveNativeTabs(tabs, windowId, index);
     if (moved.groupId > 0 && moved.groupId !== groupAfter.get(id) && wholeIds.has(moved.groupId)) {
-      await browser.tabs.ungroup(unit.map(tab => tab.tabId));
+      await browser.tabs.ungroup(tabs.map(tab => tab.tabId));
     }
   }
   if (grouped) await applyGroups(windowId, wanted, groups);

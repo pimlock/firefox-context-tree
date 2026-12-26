@@ -551,7 +551,7 @@ test("closing needs the time the issue opened", async () => {
 });
 
 test("the synthetic context is a tree of 20-tab branches with one active tab", async () => {
-  const {syntheticContext, leafIndexes} = await loadWorkloads();
+  const {syntheticContext, largeBranchContext, leafIndexes} = await loadWorkloads();
   const tabs = syntheticContext(40, (title, path) => `http://127.0.0.1/${path}?title=${title}`);
   assert.equal(tabs.length, 40);
   assert.equal(tabs.filter(tab => tab.active).length, 1);
@@ -563,6 +563,10 @@ test("the synthetic context is a tree of 20-tab branches with one active tab", a
   assert.equal(tabs[8].parentId, "t4");
   assert.equal(tabs[39].parentId, "t23");
   assert.throws(() => syntheticContext(30, String), /multiple of 20/);
+  const large = largeBranchContext(1000, (title, path) => `http://127.0.0.1/${path}?title=${title}`);
+  assert.equal(large.filter(tab => tab.parentId === "t1").length, 300);
+  assert.equal(large.filter(tab => tab.parentId === null).length, 700);
+  assert.equal(largeBranchContext(20, String).filter(tab => tab.parentId).length, 16);
   const leaves = leafIndexes(100, 2);
   assert.equal(leaves.length, 10);
   assert.ok(leaves.every(index => index % 20 >= 5 && Math.floor(index / 20) !== 2));

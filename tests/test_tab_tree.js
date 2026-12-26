@@ -8,7 +8,8 @@ const vm = require("node:vm");
 
 const sandbox = vm.createContext({});
 vm.runInContext(readFileSync(join(__dirname, "..", "extension", "tab-tree.js"), "utf8"), sandbox);
-const {branchEnd, descendantIds, nativeMoves, pruneTree, partitionTree, validateParent} = sandbox;
+const {blockMoves, branchEnd, descendantIds, joinedMoves, nativeMoves, pruneTree, partitionTree, validateParent} =
+  sandbox;
 const plain = value => JSON.parse(JSON.stringify(value));
 
 //  a
@@ -146,5 +147,43 @@ test("nativeMoves turns one order into another with the fewest single-tab moves 
     const shuffled = ids.map((id, i) => [id, (seed * 7919 * (i + 3)) % 101]).sort((x, y) => x[1] - y[1]);
     const desired = shuffled.map(([id]) => id);
     assert.deepEqual(apply(ids, plain(nativeMoves(ids, desired))), desired);
+  }
+});
+
+test("joinedMoves makes the same moves in fewer calls", () => {
+  // As Firefox moves an array of tabs: each one goes right behind the one before it.
+  const moveTogether = (order, {ids, index}) => {
+    ids.forEach((id, position) => {
+      const from = order.indexOf(id);
+      const last = position && order.indexOf(ids[position - 1]);
+      order.splice(from, 1);
+      order.splice(position ? (from <= last ? last : last + 1) : index, 0, id);
+    });
+  };
+  let seed = 1;
+  const random = count => {
+    seed = (seed * 48271) % 2147483647;
+    return seed % count;
+  };
+  for (let run = 0; run < 500; run++) {
+    const current = Array.from({length: 2 + random(20)}, (_, index) => `t${index}`);
+    const moving = new Set(current.filter(() => random(3)));
+    const desired = current.filter(id => !moving.has(id));
+    const shuffled = random(2) ? [...moving] : [...moving].sort(() => random(3) - 1);
+    const at = random(desired.length + 1);
+    for (const [index, id] of shuffled.entries())
+      desired.splice(random(4) ? at + index : random(desired.length), 0, id);
+    const alone = new Set(random(3) ? [] : [current[random(current.length)]]);
+    const limit = 1 + random(6);
+    const moves = plain(blockMoves(current, desired, moving));
+    const joined = plain(joinedMoves(moves, limit, id => alone.has(id)));
+    const order = [...current];
+    for (const move of joined) moveTogether(order, move);
+    assert.deepEqual(order, desired);
+    assert.deepEqual(
+      joined.flatMap(({ids}) => ids),
+      moves.map(({id}) => id),
+    );
+    assert.ok(joined.every(({ids}) => ids.length <= limit && (ids.length === 1 || !ids.some(id => alone.has(id)))));
   }
 });

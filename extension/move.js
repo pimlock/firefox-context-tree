@@ -6,11 +6,11 @@ async function applyTreeLinks(tree) {
   }
 }
 
-// Moves a tab, or both tabs of a split view (see splitUnits), so that the first one gets the index. The order of the two
-// is the order that they get.
+// Moves a tab, both tabs of a split view (see splitUnits), or a row of other tabs, so that the first one gets the index
+// and the others follow in the given order. Firefox moves a row one after the other, as if every tab had a call of its own.
 async function moveNativeTabs(unit, windowId, index) {
   const ids = unit.map(tab => tab.tabId);
-  const left = ids.length > 1 ? await showHiddenSplit(ids, windowId) : null;
+  const left = ids.length > 1 && unit[0].splitId ? await showHiddenSplit(ids, windowId) : null;
   let result;
   try {
     result = [await browser.tabs.move(ids.length > 1 ? ids : ids[0], {windowId, index})].flat();

@@ -216,6 +216,7 @@
           "moveTabs",
           "namedContext",
           "nativeMoves",
+          "joinedMoves",
           "NEW_TAB_URLS",
           "NO_CONTAINER",
           "noteFirstRun",

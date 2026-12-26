@@ -939,6 +939,89 @@ test("a reopened tab that was in no group stays out of the group it comes back i
   }
 });
 
+// A parent with 250 children, and a tab in a group after them.
+async function largeBranch() {
+  const children = Array.from({length: 250}, (_, index) => tab(`c${index}`, "p"));
+  const page = setup([tab("a"), tab("p"), ...children, tab("g"), tab("z")]);
+  const groupId = await page.group("G", ["g"]);
+  const calls = [];
+  const {move} = page.firefox.browser.tabs;
+  page.firefox.browser.tabs.move = async (ids, options) => {
+    calls.push([ids].flat().length);
+    return move(ids, options);
+  };
+  const names = children.map(({id}) => id);
+  return {...page, groupId, calls, names};
+}
+
+test("a large branch moves into and out of a group, and behind its pinned parent, in few calls (#351, #363)", async () => {
+  const page = await largeBranch();
+  const grouped = [...page.names, "p"].map(id => `${id}:G`);
+  await page.request("tab.place", {tabId: "p", targetGroupId: page.groupId, position: "inside"});
+  assert.equal(page.nativeStrip(), ["a", "g:G", "p:G", ...grouped.slice(0, -1), "z"].join(" "));
+  await page.request("tab.place", {tabId: "p", targetId: "a", position: "before"});
+  assert.equal(page.nativeStrip(), ["p", ...page.names, "a", "g:G", "z"].join(" "));
+  await page.request("tab.place", {tabId: "p", targetId: "z", position: "after"});
+  await page.request("tab.pin", {tabId: "p", pinned: true});
+  assert.equal(page.nativeStrip(), ["p", ...page.names, "a", "g:G", "z"].join(" "));
+  const parents = await page.parents();
+  assert.ok(page.names.every(id => parents[id] === "p"));
+  assert.ok(page.calls.length <= 24, `${page.calls.length} calls`);
+  assert.ok(Math.max(...page.calls) <= 50, "Firefox's window waits for each call");
+});
+
+test("a large branch follows its pinned parent in few calls in a window without groups (#363)", async () => {
+  for (const isBefore of [true, false]) {
+    const page = await largeBranch();
+    await page.request("group.ungroup", {groupId: page.groupId});
+    const singles = Array.from({length: 60}, (_, index) => `s${index}`);
+    for (const id of singles) {
+      const {id: tabId} = await page.firefox.browser.tabs.create({windowId: page.windowId, index: isBefore ? 0 : 999});
+      await page.firefox.browser.sessions.setTabValue(tabId, "node", {id, parentId: null});
+    }
+    const others = page
+      .nativeStrip()
+      .split(" ")
+      .filter(id => id !== "p" && !page.names.includes(id));
+    page.calls.length = 0;
+    await page.request("tab.pin", {tabId: "p", pinned: true});
+    assert.equal(page.nativeStrip(), ["p", ...page.names, ...others].join(" "));
+    assert.ok(page.calls.length <= 6, `${page.calls.length} calls`);
+    const parents = await page.parents();
+    assert.ok(page.names.every(id => parents[id] === "p"));
+  }
+});
+
+test("a large move that fails half way loses no tab, group or parent", async () => {
+  const page = await largeBranch();
+  const before = await page.parents();
+  const {move} = page.firefox.browser.tabs;
+  let calls = 0;
+  page.firefox.browser.tabs.move = async (...args) => {
+    if (++calls === 2) throw new Error("Invalid tab ID: 1");
+    return move(...args);
+  };
+  const params = {windowId: page.windowId, tabId: "p", targetGroupId: page.groupId, position: "inside"};
+  assert.equal((await page.background.request("tab.place", params)).ok, false);
+  assert.deepEqual(Object.keys(await page.parents()).sort(), Object.keys(before).sort());
+  assert.ok((await page.request("group.list")).some(group => group.id === page.groupId));
+  // The part that moved is in the group. Out of it, the branch is whole again.
+  await page.request("group.remove", {tabIds: ["p"]});
+  assert.deepEqual(await page.parents(), before);
+});
+
+test("a split view in a large branch moves by itself and stays together", async () => {
+  const page = await largeBranch();
+  const [c10, c11] = ["c10", "c11"].map(
+    id => page.firefox.windowTabs(page.windowId).find(item => item.metadata.id === id).id,
+  );
+  page.firefox.split(c10, c11);
+  await page.request("tab.place", {tabId: "p", targetId: "z", position: "after"});
+  assert.deepEqual(page.calls, [11, 2, 50, 50, 50, 50, 38]);
+  assert.equal(page.nativeStrip(), ["a", "g:G", "z", "p", ...page.names].join(" "));
+  assert.ok(page.firefox.tabs.get(c10).splitViewId);
+});
+
 test("an undone close in Chrome keeps the tab in its group", async () => {
   const page = setup(row("a", "b", "c", "z"));
   await page.group("G", ["b", "c"]);

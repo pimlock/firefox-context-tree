@@ -117,8 +117,9 @@ async function saveChangedWindows(due) {
   autoSaveDue = Infinity;
   const started = Date.now();
   try {
-    await saveOpenContexts(windowIds);
-    autoSaveRestsUntil = Date.now() + (Date.now() - started) * AUTO_SAVE_REST;
+    const isWritten = await saveOpenContexts(windowIds);
+    // Without a write it was slow only because the computer is busy, and waiting would leave a new page unsaved for longer.
+    if (isWritten) autoSaveRestsUntil = Date.now() + (Date.now() - started) * AUTO_SAVE_REST;
   } catch {
     // For example a full disk. The windows are saved with a later change, or tried again after a while.
     for (const id of windowIds) noteWindowChange(id, true);
@@ -129,6 +130,7 @@ async function contextIdOf(windowId) {
   return browser.sessions.getWindowValue(windowId, WINDOW_KEY).catch(() => undefined);
 }
 
+// Returns whether it stored anything.
 async function saveOpenContexts(windowIds) {
   const isFirst = isFirstSave;
   isFirstSave = false;
@@ -138,7 +140,7 @@ async function saveOpenContexts(windowIds) {
     const contextId = await contextIdOf(id);
     if (contextId) bound.push({windowId: id, contextId});
   }
-  if (!bound.length) return;
+  if (!bound.length) return false;
   const items = await contexts();
   const savedTimes = new Map(Object.values(items).map(({id, savedAt}) => [id, Date.parse(savedAt) || 0]));
   const live = [];
@@ -202,7 +204,7 @@ async function saveOpenContexts(windowIds) {
       const isOpen = !closingWindows.has(windowId) && (await browser.windows.get(windowId).catch(() => null));
       if (!isOpen) {
         for (const other of live) if (other.windowId !== windowId) noteWindowChange(other.windowId);
-        return;
+        return false;
       }
     }
     await browser.storage.local.set({[DATA_KEY]: items});
@@ -219,6 +221,7 @@ async function saveOpenContexts(windowIds) {
     for (const id of movedTabIds.get(windowId) ?? []) if (!saved.has(id)) movedTabIds.get(windowId).delete(id);
   }
   if (empty) await saveReturnedContexts();
+  return changed;
 }
 
 // Decides whether a window that was not saved before, in this run of the background, is its context's current one.

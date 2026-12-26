@@ -844,7 +844,9 @@ function createFirefox({
 const ANIMATES_CLOSES = process.env.CT_ANIMATED_CLOSES === "1";
 
 // A test's own timers, but the wait for a closing animation (LEAVING_POLL_MS), which createFirefox ends by itself, is real.
-const withRealPolls = setOwn => (run, ms) => (ms === 25 ? setTimeout(run, ms) : setOwn(run, ms));
+// It only resolves a promise, unlike an auto-save that happens to be due in as many milliseconds.
+const isPoll = (run, ms) => ms === 25 && /\[native code\]/.test(String(run));
+const withRealPolls = setOwn => (run, ms) => (isPoll(run, ms) ? setTimeout(run, ms) : setOwn(run, ms));
 
 // Loads the background scripts listed in manifest.json into a fresh VM context.
 function loadBackground(firefox, {files = backgroundScripts(), globals = {}} = {}) {

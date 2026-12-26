@@ -388,8 +388,9 @@ export default async function returnedWindowsSaveEarly(ctx) {
         await until("the tabs are saved", async () => (await stored(context.id)).length === 4);
         await ctx.settle(wait);
         await load(blank.id, page("page", `${name} other`).url);
-        await until("the page", async () => (await native(blankWindow))[0].title === `${name} other`);
-        await ctx.settle(1000);
+        // An auto-save comes half a second after the page, or later on a busy computer.
+        const isOther = tab => tab.title === `${name} other`;
+        await until("the page is saved", async () => (await stored(context.id)).some(isOther));
         const reopened = (await windowsOf(context.id)).find(id => id !== blankWindow);
         for (const id of blankFirst ? [blankWindow, reopened] : [reopened, blankWindow]) {
           await control.evaluate(win => browser.windows.remove(win), id);

@@ -192,7 +192,8 @@ These methods are available only to Context Tree's own Firefox pages (sidebar, p
 | `context.rename` | `contextId`, `name` — renames an open or saved context without changing its tabs |
 | `context.save`, `tree.get` | `windowId` |
 | `context.delete` | `contextId`, `expectedTabs` (saved tab count; context must be closed) |
-| `context.park` | `windowId`, optional `name`, optional `drops`: IDs of saved tabs that may go. When parking an older window would remove others from the context, nothing happens and the call fails with `savedTabsNotOpen`. `context.list` has them as `drops`. The same holds for `context.switch` and `context.archive` |
+| `context.park` | `windowId`, optional `name`, optional `drops`: IDs of saved tabs that may go. When parking would remove others that the user didn't close, nothing happens and the call fails with `savedTabsNotOpen`. `context.list` has them as `drops`. The same holds for `context.save`, `context.switch` and `context.archive` |
+| `context.open-missing` | `windowId`. Opens those tabs in the window |
 | `context.open` | `contextId` |
 | `context.switch` | Destination `contextId`, optional source `windowId` (defaults to last focused window) |
 | `palette.tabs` | `windowId`, optional `all`, `recent`, `includeNotes`, `includeUnnamed` |

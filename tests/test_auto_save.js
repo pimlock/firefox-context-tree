@@ -1454,8 +1454,132 @@ test("naming an older window again changes only the name; naming the current one
       "it is still an older window",
     );
   }
+  assert.equal((await h.request("context.save", {windowId: older})).code, "savedTabsNotOpen");
   assert.ok(ids(h).includes(later));
 });
+
+// A named window in which a tab was opened and saved. `lose` says how it goes from the window.
+async function currentWithout(lose) {
+  const h = await settled(setup());
+  parkedWindowsReopen(h);
+  const windowId = windowOf(h);
+  const file = sessionFile(h);
+  const {id: tabId} = await open(h, page("later"), {windowId, title: "Later"});
+  await pass(h, 700);
+  const {id} = stored(h).tabs.find(node => node.url === page("later"));
+  const again = await lose(h, {file, tabId, windowId});
+  await pass(again, 700);
+  return {h: again, id, windowId: windowOf(again)};
+}
+const dropsOf = async (h, windowId) =>
+  (await ask(h, "context.list", {windowId})).find(({id}) => id === "work").drops.map(({id}) => id);
+
+test("parking asks about a saved tab that Firefox did not bring back after a crash, and can open it (#457)", async () => {
+  const crash = async (h, {file}) => {
+    file();
+    return await restart(h);
+  };
+  for (const [method, params] of Object.entries(PARKINGS)) {
+    const {h, id, windowId} = await currentWithout(crash);
+    if (method === "context.switch")
+      h.firefox.storage["contexts.v1"].home = {id: "home", name: "Home", tabs: [tab("h")]};
+    assert.ok(!h.firefox.windowTabs(windowId).some(({url}) => url === page("later")));
+    assert.deepEqual(await dropsOf(h, windowId), [id]);
+    const before = structuredClone(stored(h));
+    assert.equal((await h.request(method, params(windowId))).code, "savedTabsNotOpen");
+    assert.deepEqual(stored(h), before);
+    await ask(h, method, {...params(windowId), drops: [id]});
+  }
+
+  const {h, id, windowId} = await currentWithout(crash);
+  assert.deepEqual(await ask(h, "context.open-missing", {windowId}), {opened: 1});
+  await pass(h, 20000);
+  assert.equal(native(h, id).url, page("later"));
+  assert.equal(native(h, id).windowId, windowId);
+  assert.deepEqual(await dropsOf(h, windowId), []);
+  await update(h, native(h, id).id, {url: page("goes on"), title: "Goes on"});
+  await pass(h, 700);
+  assert.equal(nodeOf(h, id).url, page("goes on"));
+  await ask(h, "context.park", {windowId});
+  assert.ok(ids(h).includes(id));
+});
+
+test("parking also asks about a tab that the user had saved, when Firefox did not bring it back (#457)", async () => {
+  const h = await settled(setup());
+  const windowId = windowOf(h);
+  const {id: tabId} = native(h, "other");
+  // It goes without the event that the background gets when the user closes it.
+  h.firefox.tabs.delete(tabId);
+  const again = await restart(h);
+  await pass(again, 700);
+  assert.deepEqual(await dropsOf(again, windowId), ["other"]);
+  assert.deepEqual(await ask(again, "context.open-missing", {windowId}), {opened: 1});
+  assert.deepEqual(await dropsOf(again, windowId), []);
+
+  // A window from before there was a list: nobody knows why the tab is missing.
+  const old = await settled(setup());
+  old.firefox.tabs.delete(native(old, "other").id);
+  delete old.firefox.windows.get(windowOf(old)).values.closedTabs;
+  const updatedNow = await restart(old);
+  for (const wait of [0, 700, 20000]) {
+    await pass(updatedNow, wait);
+    assert.deepEqual(await dropsOf(updatedNow, windowOf(updatedNow)), [], `${wait} ms`);
+  }
+});
+
+const CLOSES = {
+  "closes a tab": async (h, {tabId}) => {
+    await h.firefox.browser.tabs.remove(tabId);
+    return h;
+  },
+  "closes a tab right before the background stops": async (h, {tabId}) => {
+    await h.firefox.browser.tabs.remove(tabId);
+    await h.idle();
+    return await restart(h);
+  },
+  "closes a tab right before the window, which comes back": async (h, {tabId, windowId}) => {
+    await h.firefox.browser.tabs.remove(tabId);
+    await h.idle();
+    await closeWindow(h, windowId);
+    h.firefox.events.windows.onRemoved.fire(windowId);
+    await reopenWindow(h, windowId);
+    return h;
+  },
+  "drags a tab to a window of its own": async (h, {tabId, windowId}) => {
+    const other = [...h.firefox.windows.values()].find(win => !win.contextId).id;
+    h.firefox.events.tabs.onDetached.fire(tabId, {oldWindowId: windowId, oldPosition: 0});
+    await h.firefox.browser.tabs.move(tabId, {windowId: other, index: -1});
+    return h;
+  },
+  "closes a tab that was saved when the context was named": async h => {
+    await h.firefox.browser.tabs.remove(native(h, "other").id);
+    return h;
+  },
+  "closes a tab that was saved when the context was named, before a restart": async h => {
+    await h.firefox.browser.tabs.remove(native(h, "other").id);
+    await h.idle();
+    return await restart(h);
+  },
+  "drags a tab to a window of its own, before a restart": async (h, {tabId, windowId}) => {
+    const other = [...h.firefox.windows.values()].find(win => !win.contextId).id;
+    h.firefox.events.tabs.onDetached.fire(tabId, {oldWindowId: windowId, oldPosition: 0});
+    await h.firefox.browser.tabs.move(tabId, {windowId: other, index: -1});
+    await h.idle();
+    const again = await restart(h);
+    await again.firefox.browser.tabs.remove(tabId);
+    return again;
+  },
+};
+for (const [name, lose] of Object.entries(CLOSES)) {
+  test(`parking asks nothing after the user ${name} (#457)`, async () => {
+    const {h, windowId} = await currentWithout(lose);
+    for (const wait of [0, 20000]) {
+      await pass(h, wait);
+      assert.deepEqual(await dropsOf(h, windowId), [], `${wait} ms`);
+    }
+    await ask(h, "context.park", {windowId});
+  });
+}
 
 test("a tab stays saved when its copy moves out of an older window (#403)", async () => {
   const contexts = {
@@ -2420,6 +2544,8 @@ async function randomWork(seed, steps = 25) {
   let explicit = false;
   const edited = new Set();
   let userClosed = false;
+  // Tabs that the user closed in the current window. Parking it never asks about them.
+  const closedByHand = new Set();
   let version = 0;
   // Before a step, sometimes: the background stops after some write in it.
   let isStopping = false;
@@ -2597,6 +2723,7 @@ async function randomWork(seed, steps = 25) {
       } else if (choice === 10 && tabs.length > 1) {
         note(`${id} closes`);
         userClosed = true;
+        if (windowId === current) closedByHand.add(id);
         await h.firefox.browser.tabs.remove(item.id);
       } else if (choice === 11 && !windowId) {
         const {id: tabId} = last[pick(last.length)];
@@ -2649,6 +2776,9 @@ async function randomWork(seed, steps = 25) {
         const wasOpen = ownWindows().length > 0;
         if (wasOpen && namesOf(current) !== names) isSure = false;
         file();
+        // Nobody knows any more of a tab that opened and closed since Firefox last stored the window.
+        const noted = new Set(ownWindows().flatMap(id => h.firefox.windows.get(id).values.closedTabs ?? []));
+        for (const id of closedByHand) if (!noted.has(id)) closedByHand.delete(id);
         h = await restart(h);
         // One that closed before the crash can still be the current one, and come back.
         if (wasOpen && !isSure) [current, maybe] = [undefined, [...new Set([...maybe, ...ownWindows()])]];
@@ -2668,6 +2798,13 @@ async function randomWork(seed, steps = 25) {
       explicit = false;
       h = await restart(h);
       await pass(h, 700);
+    }
+    for (const {metadata} of h.firefox.tabs.values()) closedByHand.delete(metadata?.id);
+    if (isOpen() && isSure && !control?.isStopped) {
+      const [{drops}] = await ask(h, "context.list", {windowId: current});
+      const isCurrent = h.run(`savedWindows.get(${current})?.isCurrent`);
+      const asked = isCurrent ? drops.filter(({id}) => closedByHand.has(id)) : [];
+      if (asked.length) problem(`parking asks about ${asked.map(({id}) => id)}, which the user closed,`);
     }
     if (current !== before || !pick(4)) {
       file = sessionFile(h);

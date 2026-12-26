@@ -5,8 +5,8 @@
 const PARK_LOSS_TITLES = 5;
 
 // `tabs` ({title}) fill the box, which stays away without any. A dialog reads it aloud with aria-describedby, also while it
-// is hidden, so it is emptied then.
-function showParkLoss(box, tabs) {
+// is hidden, so it is emptied then. `open` runs when the user would rather have the tabs back.
+function showParkLoss(box, tabs, open) {
   box.hidden = !tabs.length;
   box.replaceChildren();
   if (!tabs.length) return;
@@ -19,7 +19,10 @@ function showParkLoss(box, tabs) {
   }
   const rest = tabs.length - PARK_LOSS_TITLES;
   if (rest > 0) list.append(make("li", tp("paletteMore", rest)));
-  box.append(make("p", tp("parkDropsTabs", tabs.length)), list);
+  const button = make("button", t("openMissingTabs"));
+  button.type = "button";
+  button.onclick = open;
+  box.append(make("p", tp("parkDropsTabs", tabs.length)), list, button);
 }
 
 // The answer for the background: the tabs that the user saw and agreed to lose.

@@ -912,7 +912,7 @@ for (const [name, [method, params, act, label]] of Object.entries(lossWays)) {
       await settle();
       assert.equal(opened, 1);
       assert.equal(h.get("park-title").textContent, "Park “Here”?");
-      assert.match(h.get("park-loss").textContent, /^1 saved tab isn't open in this window\..*Later$/);
+      assert.match(h.get("park-loss").textContent, /^1 saved tab isn't open in this window\..*LaterOpen these tabs$/);
       assert.equal(h.get("park-confirm").textContent, label);
       dialog.returnValue = "cancel";
       await dialog.onclose();

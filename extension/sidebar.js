@@ -638,7 +638,7 @@ async function saveNote() {
 function showArchiveDialog(note = savedContextNote) {
   showNamed($("archive-title"), t("archiveTitle", "{0}"), savedContextName);
   $("archive-note").value = note;
-  showParkLoss($("archive-loss"), savedContextDrops);
+  showParkLoss($("archive-loss"), savedContextDrops, () => openMissingTabs($("archive-dialog")));
   $("archive-dialog").showModal();
   $("archive-note").focus();
 }
@@ -663,6 +663,15 @@ async function archiveThisContext() {
   savingContext = false;
   updateSaveButtons();
   if (isStale && (await refreshDrops())) showArchiveDialog(params.note);
+}
+
+// Closes the question and opens the saved tabs in this window.
+function openMissingTabs(dialog) {
+  dialog.close("");
+  return action(async () => {
+    const {opened} = await call("context.open-missing");
+    showStatus(tp("openedMissingTabs", opened));
+  });
 }
 
 // The background found more saved tabs to lose than this page knew. Returns whether it knows them now.
@@ -2859,7 +2868,7 @@ function showContainers() {
 function confirmPark(name, explains) {
   const dialog = $("park-dialog");
   showNamed($("park-title"), t("paletteParkTitle", "{0}"), name);
-  showParkLoss($("park-loss"), savedContextDrops);
+  showParkLoss($("park-loss"), savedContextDrops, () => openMissingTabs(dialog));
   $("park-description").hidden = !explains;
   dialog.returnValue = "";
   return new Promise(resolve => {

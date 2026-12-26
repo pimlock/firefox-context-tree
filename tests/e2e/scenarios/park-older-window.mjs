@@ -1,6 +1,7 @@
 // Parking a window that is older than its context asks first when saved tabs that aren't open in it would be lost, and
 // names them: with the sidebar's button, also with Ask before parking off, with Archive context…, and in the palette with
-// its key and with Switch. Cancel changes nothing (#423). At 200 px and with large text nothing is cut off. Works with
+// its key and with Switch. Cancel changes nothing (#423), and the tabs can be opened instead. The same after a crash that
+// loses a saved tab, but never for a tab that the user closed (#457). A rename with the pencil changes only the name (#459). At 200 px and with large text nothing is cut off. Works with
 // --locale pl.
 export default async function parkOlderWindow(ctx) {
   const {assert} = ctx;
@@ -144,6 +145,16 @@ export default async function parkOlderWindow(ctx) {
   await sidebar.click("#cancel-archive");
   await changesNothing(trip);
 
+  // The pencil changes only the name.
+  await sidebar.click("#rename");
+  await sidebar.$eval("#name", input => input.select());
+  await sidebar.keyboard.type("Trip north");
+  await sidebar.keyboard.press("Enter");
+  await until("the name", async () =>
+    (await ctx.call(control, "context.list")).some(({id, name}) => id === trip.id && name === "Trip north"),
+  );
+  await changesNothing(trip);
+
   // Yes parks it, with what the window has.
   await park();
   await sidebar.keyboard.press("Tab");
@@ -201,5 +212,75 @@ export default async function parkOlderWindow(ctx) {
   await until("Trip is open", async () =>
     (await ctx.call(control, "context.list")).some(context => context.id === trip.id && context.windowId !== null),
   );
+
+  // The current window without a tab that is saved, as after a crash: Firefox had not stored the tab yet.
+  await ctx.refocus(control);
+  const {id: beachId, windowId: beach} = await (async () => {
+    const windowId = await control.evaluate(
+      async urls => (await browser.windows.create({url: urls})).id,
+      ["Sand", "Shells"].map(title => ctx.pageUrl(title)),
+    );
+    await until("the pages load", async () =>
+      (await native(windowId)).every(tab => tab.status === "complete" && tab.title),
+    );
+    return {...(await ctx.call(control, "context.bind", {windowId, name: "Beach"})), windowId};
+  })();
+  const drops = async () =>
+    (await ctx.call(control, "context.list", {windowId: beach}))
+      .find(({id}) => id === beachId)
+      .drops.map(({title}) => title);
+  const openIn = async title => {
+    const url = ctx.pageUrl(title);
+    const id = await control.evaluate(
+      async (windowId, address) => (await browser.tabs.create({windowId, url: address, active: false})).id,
+      beach,
+      url,
+    );
+    await until(`${title} is saved`, async () => (await record(beachId)).includes(title));
+    return id;
+  };
+  const kite = await openIn("Kite");
+  await control.evaluate(id => browser.tabs.remove(id), kite);
+  for (const time of [0, 100, 2000]) {
+    await ctx.settle(time);
+    assert.deepEqual(await drops(), [], "no question about a tab that the user closed");
+  }
+  assert.ok(!(await record(beachId)).includes("Kite"));
+  // What is saved after such a crash: a tab that only an auto-save had saved, and that the window doesn't have.
+  await control.evaluate(
+    async (id, url) => {
+      const {"contexts.v1": contexts} = await browser.storage.local.get("contexts.v1");
+      const context = contexts[id];
+      const [first] = context.tabs;
+      const lost = {...first, id: crypto.randomUUID(), parentId: first.id, url, active: false, autoSaved: true};
+      context.tabs.push({...lost, title: "Boat", pageTitle: "Boat"});
+      await browser.storage.local.set({"contexts.v1": contexts});
+    },
+    beachId,
+    ctx.pageUrl("Boat"),
+  );
+  assert.deepEqual(await drops(), ["Boat"]);
+  await control.evaluate(win => browser.windows.update(win, {focused: true}), beach);
+  await ctx.settle(500);
+  const crashed = await ctx.openExtensionPage("sidebar.html", {width: 200, height: 640});
+  await crashed.waitForFunction(() => document.querySelector("#context-name").textContent === "Beach");
+  await crashed.focus("#park");
+  await crashed.keyboard.press("Enter");
+  await crashed.waitForSelector("#park-dialog[open]");
+  assert.ok((await ctx.text(crashed, "#park-loss")).includes("Boat"));
+  await ctx.shot(crashed, "sidebar-200-crash");
+  // The button comes before Cancel.
+  await crashed.keyboard.down("Shift");
+  await crashed.keyboard.press("Tab");
+  await crashed.keyboard.up("Shift");
+  assert.ok((await ctx.focused(crashed)).includes(await message("openMissingTabs")), await ctx.focused(crashed));
+  await crashed.keyboard.press("Enter");
+  await until("Boat is open", async () => (await native(beach)).some(tab => tab.title === "Boat"));
+  await crashed.waitForSelector("#park-dialog:not([open])");
+  await until("it shows under its parent", () =>
+    crashed.evaluate(() => document.querySelector('#tree [role=treeitem][aria-label^="Boat"]')?.ariaLevel === "2"),
+  );
+  assert.deepEqual(await drops(), []);
+  await ctx.shot(crashed, "sidebar-200-opened");
   assert.deepEqual(ctx.consoleErrors, []);
 }

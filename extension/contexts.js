@@ -321,7 +321,7 @@ function parkThrough(parked, label, method, params) {
   if (!lost.length) return run();
   const dialog = $("park-dialog");
   showNamed($("park-title"), t("paletteParkTitle", "{0}"), parked.name);
-  showParkLoss($("park-loss"), lost);
+  showParkLoss($("park-loss"), lost, () => openMissingTabs(parked));
   $("park-description").hidden = true;
   const confirm = $("park-confirm");
   confirm.value = "park";
@@ -333,6 +333,12 @@ function parkThrough(parked, label, method, params) {
     if (dialog.returnValue === confirm.value) return run();
   };
   dialog.showModal();
+}
+
+// Closes the question and opens the saved tabs in the context's window.
+function openMissingTabs(context) {
+  $("park-dialog").close("");
+  return finish(() => call("context.open-missing", {windowId: context.windowId}));
 }
 
 // The context as it is now, after the background found more saved tabs to lose than this page knew. Null if it finds none.
@@ -481,7 +487,7 @@ function confirmContextClose(context) {
     ? tp("paletteDeleteDescription", context.tabs)
     : t("paletteParkDescription");
   $("park-description").hidden = !explains;
-  showParkLoss($("park-loss"), lost);
+  showParkLoss($("park-loss"), lost, () => openMissingTabs(context));
   const confirm = $("park-confirm");
   confirm.value = deleting ? "delete" : "park";
   confirm.textContent = deleting ? t("paletteDeletePermanently") : t("parkContext");

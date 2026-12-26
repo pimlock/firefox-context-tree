@@ -2187,6 +2187,25 @@
       }
     }
   },
+  "openMissingTabs": {
+    "message": "Open these tabs"
+  },
+  "openedMissingTabs_one": {
+    "message": "Opened $COUNT$ saved tab.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "openedMissingTabs_other": {
+    "message": "Opened $COUNT$ saved tabs.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "parkDropsTabs_one": {
     "message": "$COUNT$ saved tab isn't open in this window. It will be removed from the context, and you cannot undo this.",
     "placeholders": {

@@ -2687,6 +2687,41 @@
       }
     }
   },
+  "openMissingTabs": {
+    "message": "Otwórz te karty"
+  },
+  "openedMissingTabs_one": {
+    "message": "Otwarto $COUNT$ zapisaną kartę.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "openedMissingTabs_few": {
+    "message": "Otwarto $COUNT$ zapisane karty.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "openedMissingTabs_many": {
+    "message": "Otwarto $COUNT$ zapisanych kart.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "openedMissingTabs_other": {
+    "message": "Otwarto $COUNT$ zapisanej karty.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "parkDropsTabs_one": {
     "message": "$COUNT$ zapisana karta nie jest otwarta w tym oknie. Zostanie usunięta z kontekstu, a tej operacji nie można cofnąć.",
     "placeholders": {

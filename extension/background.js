@@ -749,6 +749,25 @@ async function reopenContext(context, windows, focus) {
   return windowId;
 }
 
+// Opens the saved tabs that parking the window would lose, in that window: each in its branch, and the others at the end.
+async function openMissingTabs(windowId) {
+  const win = boundWindow(await openWindows(), windowId);
+  const context = contextById(await contexts(), win.contextId);
+  await isCurrentWindow(windowId, context);
+  const missing = await tabsParkingDrops(windowId, context);
+  await closedTabsLeft(windowId);
+  const members = [];
+  for (const node of missing) {
+    const tabs = await browser.tabs.query({windowId});
+    const index = node.pinned ? tabs.filter(tab => tab.pinned).length : tabs.length;
+    const {id} = await createContextTab({...node, active: false}, windowId, index);
+    members.push({tabId: id, groupId: node.groupId});
+  }
+  if (members.some(({groupId}) => groupId)) await applyGroups(windowId, members, context.groups ?? []);
+  await gatherBranches(windowId, new Set(missing.map(node => node.id))).catch(() => {});
+  return {opened: missing.length};
+}
+
 async function markSpareWindow(windowId) {
   const [tab] = await windowTree(windowId);
   await browser.sessions.setWindowValue(windowId, SPARE_WINDOW_KEY, tab.id);
@@ -1512,6 +1531,8 @@ async function dispatch({v, method, params = {}} = {}) {
         params.name === undefined ? contextById(items, win.contextId) : namedContext(items, win, params.name);
       return await park(context, win, items, params.drops);
     }
+    case "context.open-missing":
+      return await openMissingTabs(params.windowId);
     case "context.save":
     case "context.switch": {
       let items = await contexts();
@@ -1526,7 +1547,7 @@ async function dispatch({v, method, params = {}} = {}) {
         items = await contextsAfterWait(win.id, items);
       }
       const context = contextById(items, win.contextId);
-      if (method === "context.switch" && params.contextId !== win.contextId) {
+      if (method === "context.save" || params.contextId !== win.contextId) {
         await checkParkingDrops(win.id, context, params.drops);
       }
       const {snapshot: captured, browserTabs, summary} = await capture(context, win.id);

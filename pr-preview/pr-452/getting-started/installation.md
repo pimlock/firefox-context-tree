@@ -37,7 +37,7 @@ Here are the same steps with a little more help:
 
 5. **Shrink Firefox's own tabs.** You don't need them twice. [Here is how](#hide-firefoxs-built-in-tab-bar).
 
-6. **Put the window away.** Click the box at the top of the sidebar (**Park context**) and confirm. Context Tree saves the tabs and closes the window.
+6. **Put the window away.** Click **Park context** (the box with a lid) at the top of the sidebar and confirm. Context Tree saves the tabs and closes the window. If it was your only window, an empty one opens.
 
 7. **Open it again.** Click the Context Tree button in Firefox's toolbar, or press <kbd>Control+Command+J</kbd> (macOS) / <kbd>Alt+J</kbd> (Windows/Linux). Pick your context from the list and press <kbd>Enter</kbd>. All its tabs are back, in the same tree.
 
@@ -62,4 +62,4 @@ To hide the icons too, click the gear at the bottom of the column (**Customize s
 - [Core concepts](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/getting-started/concepts.md): The few words these pages use.
 - [Contexts](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/contexts.md): Put a task away, open it again, and what is saved.
 - [The tab tree](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/tab-tree.md): Move, close and bring back tabs and branches.
-- [Command palette](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/command-palette.md): Find any tab, or do anything, from the keyboard.
+- [Command palette](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/command-palette.md): Find a tab or run a command from the keyboard.

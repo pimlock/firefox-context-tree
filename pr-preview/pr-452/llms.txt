@@ -18,13 +18,13 @@
 - [The tab tree](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/tab-tree.md): How tabs nest in the sidebar, and how to move, select, close and bring them back.
 - [Names and notes](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/names-and-notes.md): Give a tab a shorter name, write a note on a tab, a group or a whole context, and see how old a tab is.
 - [Groups and containers](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/groups-and-containers.md): Use Firefox's own tab groups, split views and containers in the Context Tree sidebar.
-- [Command palette](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/command-palette.md): Find any tab or context, and run any command, from one search field.
+- [Command palette](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/command-palette.md): Find your tabs and contexts, and run commands, from one search field.
 - [Your tabs in numbers](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/your-tabs.md): See how many tabs you have open, which pages are open twice, and which sites have the most tabs.
 
 ## Look it up
 
 - [Settings](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/reference/settings.md): Every setting of Context Tree, what it does, what it is at first, and its command in the palette.
-- [Keyboard shortcuts](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/keyboard-shortcuts.md): Every key of Context Tree, for the whole of Firefox, the sidebar and the command palette.
+- [Keyboard shortcuts](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/keyboard-shortcuts.md): The keys of Context Tree, for the whole of Firefox, the sidebar and the command palette.
 - [Questions and problems](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/help/faq.md): Answers to common questions about Context Tree, and what to do when something goes wrong.
 - [Privacy](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/help/privacy.md): What Context Tree stores and where, what other programs can read, and how to remove everything.
 

@@ -34,7 +34,7 @@ The sidebar shows the tabs of a window as a **tree**. A tab that you open from a
 
 ## The command palette
 
-The **command palette** is the search window of Context Tree. It finds contexts and tabs, and has a command for everything you can do. [More about the palette](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/command-palette.md)
+The **command palette** is the search window of Context Tree. It finds contexts and tabs, and has a command for almost everything you can do. [More about the palette](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/command-palette.md)
 
 ## Tools
 

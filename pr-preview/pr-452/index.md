@@ -6,7 +6,7 @@
 
 ### One window per task
 
-Give a window a name, such as a trip or a report. When you are done for today, park it: the tabs are saved and the window closes. Open it again, and everything is where it was.
+Give a window a name, such as a trip or a report. When you are done for today, park it: the tabs are saved and the window closes. Open it again, and your tabs are back, in the same tree.
 
 ### Hands off your websites
 

@@ -1,8 +1,8 @@
 # Command palette
 
-> Find any tab or context, and run any command, from one search field.
+> Find your tabs and contexts, and run commands, from one search field.
 
-The command palette finds your contexts and tabs, and has a command for everything Context Tree can do.
+The command palette finds your contexts and tabs, and has a command for almost everything Context Tree can do.
 
 [Image: The command palette with results for the word “park”: a context, a tab and commands, with a preview below]
 
@@ -14,7 +14,7 @@ The command palette finds your contexts and tabs, and has a command for everythi
 | Contexts | <kbd>Control+Command+J</kbd> (macOS) / <kbd>Alt+J</kbd> (Windows/Linux), or click the Context Tree button in the toolbar |
 | Tabs | <kbd>Control+Command+L</kbd> (macOS) / <kbd>Alt+L</kbd> (Windows/Linux) |
 
-You can also click the button at the top right of the sidebar, which searches everything. Type a few letters, move with the arrow keys, and press <kbd>Enter</kbd>.
+You can also click the button at the top right of the sidebar, which searches contexts, commands and tabs together. Type a few letters, move with the arrow keys, and press <kbd>Enter</kbd>.
 
 The lower part shows more about the highlighted result, such as the tabs of a context, or which tabs a command is for. Drag its top edge to make it larger.
 
@@ -30,7 +30,7 @@ The buttons below the search field say what the palette looks for: **All**, **Co
 
 <kbd>Backspace</kbd> in an empty field goes back to **All**, which shows a few results of each kind. Press <kbd>Tab</kbd> there to see the rest of the highlighted kind.
 
-You don't have to type accents: `lodz` also finds “Łódź”.
+Polish letters can be typed without their marks: `lodz` also finds “Łódź”. Type other accents as they are.
 
 ## Search in more places
 
@@ -46,22 +46,22 @@ You can change these keys in [**Settings → Search**](https://pimlock.github.io
 
 ## More actions for a result
 
-Press <kbd>Right</kbd> on a context or tab to see everything you can do with it, such as moving, renaming or adding a note. <kbd>Left</kbd> goes back to the results.
+Press <kbd>Right</kbd> on a context or tab to see what you can do with it, such as moving, renaming or adding a note. <kbd>Left</kbd> goes back to the results.
 
-For a **context**, <kbd>Enter</kbd> opens it, and <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) on a parked one [switches](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/contexts.md#park-open-and-switch) to it. Its other actions include **Copy all tabs as Markdown** and **Move tab here**.
+For another **context**, <kbd>Enter</kbd> opens it, and <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) on a parked one [switches](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/contexts.md#park-open-and-switch) to it. Its other actions include **Copy all tabs as Markdown** and **Move tab here**.
 
 For a **tab**, choose **Move to…** to send it to another context. Tick **Include descendants** to take its child tabs along. If you type a name that no context has, you can make a new one with it.
 
 ## Close, park and delete
 
 - **Close a tab:** click its ×, or press <kbd>Command+X</kbd> (macOS) / <kbd>Ctrl+X</kbd> (Windows/Linux). The palette stays open. A collapsed tab closes with its whole branch, as in the sidebar.
-- **Park an open context:** the same, on a context.
+- **Park an open context:** click **Park context** (the box with a lid) beside it, or press the same key.
 - **Remove a tab from a parked context:** click its ×. This can't be undone.
-- **Delete a parked context:** press <kbd>Right</kbd> and choose **Delete…**. This can't be undone either. It has no key, so that it doesn't happen by accident.
+- **Delete a parked context:** press <kbd>Right</kbd>, or click **All actions** in the lower part, and choose **Delete…**. This can't be undone either. It has no key, so that it doesn't happen by accident.
 
 ## Which commands you see
 
-The palette lists only what works right now. Commands for tabs work for the tabs selected in the sidebar, or else for the tab you are viewing.
+The palette leaves out many commands that have nothing to do right now. Commands for tabs work for the tabs selected in the sidebar, or else for the tab you are viewing.
 
 | Commands | You see them when |
 | --- | --- |

@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-> Every key of Context Tree, for the whole of Firefox, the sidebar and the command palette.
+> The keys of Context Tree, for the whole of Firefox, the sidebar and the command palette.
 
 This page shows the keys for your computer. On a Mac, hover over a key's signs to see their names.
 

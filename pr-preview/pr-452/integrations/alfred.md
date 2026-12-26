@@ -27,8 +27,8 @@ Alfred has its own access, apart from your terminal and agents.
 
 | Type | To |
 | --- | --- |
-| `bw` | See your contexts, open ones first. Type more to find one by name |
-| `bwt` | Search all tabs by title, address and note |
+| `bw` | See the contexts that Alfred may read, open ones first. Type more to find one by name |
+| `bwt` | Search their tabs by title, address and note |
 
 On a **context**, <kbd>Tab</kbd> lists its tabs. <kbd>Return</kbd> does the same on an open one, and opens a parked one. <kbd>Option+Return</kbd> goes to the window of an open one.
 
@@ -41,7 +41,7 @@ Each **tab** in `bwt` shows its context, the tabs above it, its note, and when y
 | <kbd>Return</kbd> | Go to it in Firefox. A parked context opens first. If the tab is gone, its address opens in a new tab |
 | <kbd>Command+Return</kbd> | Copy the address |
 | <kbd>Option+Return</kbd> | Close it |
-| <kbd>Tab</kbd> | See everything else: move it with its child tabs, write a note, more information |
+| <kbd>Tab</kbd> | See what else you can do: move it with its child tabs, write a note, more information |
 
 ## Change tabs from Alfred
 

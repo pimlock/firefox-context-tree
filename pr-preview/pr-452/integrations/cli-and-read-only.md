@@ -81,7 +81,7 @@ While **Approve everything automatically** is on, there is nothing to choose: th
 
 > **Caution**
 >
-> Each approved tool has a secret key in `~/.context-tree/clients/NAME.token`. Only you can read the file, and Firefox keeps only a fingerprint of it. Don't put it in a repository, a log or a chat.
+> Each tool that you connect with this command has a secret key in `~/.context-tree/clients/NAME.token`. Other accounts on your computer can't read the file, and Firefox keeps only a fingerprint of it. Don't put it in a repository, a log or a chat.
 
 **Names and options for pair**
 
@@ -115,7 +115,7 @@ Add `--json` for output that programs can read. `context-tree help` lists everyt
 
 **Tools that you connected with the old Python bridge**
 
-They still work and can only read. Settings shows them under **Read-only access**. To use everything, install `context-tree`, run `context-tree setup`, and approve the tool again. Then click **Revoke access** for the old one.
+They still work, but can't change tabs. Settings shows them under **Read-only access**. To use everything, install `context-tree`, run `context-tree setup`, and approve the tool again. Then click **Revoke access** for the old one.
 
 ## What a tool can read
 
@@ -146,7 +146,7 @@ Tabs can also have `active`, `pinned`, `openedAt`, `lastUsedAt`, and `failed`, w
 
 ## Firefox's permission
 
-Firefox has its own switch for data that leaves an add-on. Without it, no tool gets anything. Firefox asks for it when you approve your first tool, and calls it **browsing activity** and **website content**. That means the addresses, titles and notes of your tabs.
+Firefox has its own switch for data that leaves an add-on. Without it, no tool can read any of your tabs. A tool still gets the version of Context Tree, and whether you approved it. Firefox asks for it when you approve your first tool, and calls it **browsing activity** and **website content**. That means the addresses, titles and notes of your tabs.
 
 Firefox's text says that the data goes to the developer. That is the same text for every add-on. Context Tree sends it only to the tools you approved.
 

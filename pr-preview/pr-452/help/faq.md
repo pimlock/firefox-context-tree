@@ -6,7 +6,7 @@
 
 ### Does Context Tree see what is on my pages?
 
-No. It knows the titles and addresses of your tabs, not what is on them, and it sends nothing to its developer. [Privacy](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/help/privacy.md) says exactly what is stored and where.
+No. It knows the titles and addresses of your tabs, not what is on them, and it sends nothing to its developer. [Privacy](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/help/privacy.md) says what is stored and where.
 
 ### Which Firefox versions are supported?
 
@@ -22,13 +22,23 @@ No. They are saved in this Firefox only. Firefox's own sync doesn't include them
 
 ### What happens to my contexts if I remove Context Tree?
 
-They are deleted with it. Before you remove it, open the contexts you still need, and bookmark their tabs. You can also run **Copy all tabs as Markdown** on a context to keep a list of its links.
+They are deleted with it. Archived ones too, and they aren't in the list: [restore](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/contexts.md#archive) what you need from the archive first. Then open the contexts you still need, and bookmark their tabs. You can also run **Copy all tabs as Markdown** on a context to keep a list of its links.
 
 ### Why does Firefox say that Context Tree requires Container Tabs?
 
-Because it can open tabs in Firefox's [containers](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/groups-and-containers.md#containers), Firefox turns that feature on and tells you so. If you don't use containers, nothing changes for you.
+Because it can open tabs in Firefox's [containers](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/groups-and-containers.md#containers), Firefox turns that feature on and tells you so. If you don't use containers, you can ignore it.
 
 ## Problems
+
+### Firefox crashed or closed. Where are my tabs?
+
+Most likely they are all still there. Context Tree saves named windows while you work, so at most the last few seconds are missing. Text you had typed into a page can be lost.
+
+1. **Look at what is open.** After a crash, Firefox often opens your windows again by itself, or shows a page that offers to restore them. Accept that.
+2. **Is a window without a name missing?** Only Firefox can bring it back. Open Firefox's menu, choose **History**, then **Restore Previous Session**. Do this before you close Firefox again, because it remembers only the last session. If you can't click it, look under **Recently closed windows** in the same menu.
+3. **Is a named window missing?** Click the Context Tree button in the toolbar, or press <kbd>Control+Command+J</kbd> (macOS) / <kbd>Alt+J</kbd> (Windows/Linux). Your contexts are in the list. Pick one, and its tabs open again.
+
+If the sidebar then says that a window is older than the saved context, nothing is lost. Before you park or rename that window, read [what it means](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/contexts.md#this-window-is-older-than-the-saved-context).
 
 ### The sidebar is gone
 
@@ -36,7 +46,7 @@ Press <kbd>Control+Command+S</kbd> (macOS) / <kbd>Alt+Shift+L</kbd> (Windows/Lin
 
 ### A tab I closed came back
 
-You closed the window with its own × after you had closed the tab. Tabs that you once saved come back then. To keep a context exactly as it is, [park it](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/contexts.md#what-is-saved-on-its-own).
+You closed the window with its own ×, or quit Firefox, after you had closed the tab. Tabs that were there when you named or last parked the context come back then. To keep only the tabs that are open, [park it](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/contexts.md#what-is-saved-on-its-own).
 
 ### A tab came back as “Saved page”
 
@@ -44,7 +54,7 @@ Firefox doesn't let add-ons open some pages, such as its own settings or files o
 
 ### The sidebar says that this window is older
 
-Firefox brought back an old window of a context that you have used elsewhere since. [Here is what that means](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/contexts.md#what-is-saved-on-its-own).
+Firefox brought back an old window of a context that you have used elsewhere since. [Read what that means](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/contexts.md#this-window-is-older-than-the-saved-context) before you park or rename it.
 
 ### A keyboard shortcut does something else
 

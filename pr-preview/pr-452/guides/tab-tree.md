@@ -4,11 +4,11 @@
 
 The sidebar shows the tabs of the window you are in. A link that you open in a new tab appears under the page it came from. Click a tab to go to it.
 
-To find a tab, type in the search field at the top. It looks in this window only. The [command palette](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/command-palette.md) searches all of them.
+To find a tab, type in the search field at the top. It looks in this window only. The [command palette](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/command-palette.md) searches all windows.
 
 ## Collapse a branch
 
-A tab with child tabs has a small box on its icon. Click the box to hide the child tabs (**−**) or show them again (**+**). You can also click the tab itself once more while you are viewing it.
+A tab with child tabs has a small **−** or **+** on its icon. Click **−** to hide the child tabs, and **+** to show them again. You can also click the tab itself once more while you are viewing it.
 
 Both can be changed in [**Settings → Appearance**](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/reference/settings.md#appearance).
 
@@ -28,7 +28,7 @@ To move a tab to another context without dragging, right-click it and choose **M
 
 Click the × of a tab. What happens to its child tabs depends on what you see:
 
-- **They are shown:** they stay, and move up to the closed tab's parent. If you bring that tab back, they go under it again.
+- **They are shown:** they stay, and move up to the closed tab's parent. If you bring that tab back, they go under it again, unless you moved them elsewhere.
 - **They are collapsed:** they close too.
 
 To close a tab with everything under it at any time, right-click it and choose **Close branch**.
@@ -46,13 +46,13 @@ To close a tab with everything under it at any time, right-click it and choose *
 
 **How these work together with Firefox's own Reopen Closed Tab**
 
-Firefox's **Reopen Closed Tab** (<kbd>Command+Shift+T</kbd> (macOS) / <kbd>Ctrl+Shift+T</kbd> (Windows/Linux)) and Context Tree's **Reopen closed tab** use the same list. After **Close branch**, Firefox's own brings back the whole branch, and Context Tree's one tab at a time. No tab comes back twice, whichever you use.
+Firefox's **Reopen Closed Tab** (<kbd>Command+Shift+T</kbd> (macOS) / <kbd>Ctrl+Shift+T</kbd> (Windows/Linux)) and Context Tree's **Reopen closed tab** use the same list. After **Close branch**, Firefox's own brings back the whole branch, and Context Tree's one tab at a time. After **Undo close branch**, neither of them brings the branch back a second time.
 
 **Undo close branch** is in the palette only while there is something to bring back. Tabs of the branch that are open again already stay as they are.
 
 If the branch was the whole window, the undo opens the window again, with everything that closed with it. If you opened the context again meanwhile, the tabs go into that window. You can use Firefox's **Reopen Closed Window** instead. The tabs are saved in the context again either way.
 
-If the context has changed since its window closed, what it has saved stays as it is, and the window only adds to it. See [“This window is older than the saved context”](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/contexts.md#what-is-saved-on-its-own).
+If the context has changed since its window closed, what it has saved stays as it is, and the window only adds to it. See [“This window is older than the saved context”](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/contexts.md#this-window-is-older-than-the-saved-context).
 
 ## Select several tabs
 
@@ -62,7 +62,7 @@ With several tabs selected, buttons at the top let you copy, group, move or clos
 
 ## The tab menu
 
-Right-click a tab to see everything you can do with it.
+Right-click a tab to see what you can do with it.
 
 [Image: The menu of a tab in the sidebar, with commands to open, move, rename, group and close it, and their keyboard shortcuts]
 
@@ -71,7 +71,7 @@ Most of it is what Firefox has too. These are special:
 - **New tab below** opens a tab right after this one and its branch, on the same level. **New child tab** opens one under it.
 - **Duplicate tab** makes a copy with the same history, name and note.
 - **Unload tab** frees the memory of a page and keeps its tab. The page loads again when you click it. The tab you are viewing can't be unloaded.
-- **Pin tab** puts the tab at the top of the sidebar, where it stays while you scroll. A pinned tab leaves its branch, and goes back there when you unpin it. Only a pinned tab can have another pinned tab under it.
+- **Pin tab** puts the tab at the top of the sidebar, where it stays while you scroll. A pinned tab leaves its branch, and goes back there when you unpin it, unless you moved it or parked the context in between. Only a pinned tab can have another pinned tab under it.
 - **Copy as Markdown** copies the title and address as a link, for apps that use Markdown.
 
 The [command palette](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-452/guides/command-palette.md) has the same commands. There they work for the tabs selected in the sidebar, or for the tab you are viewing.
@@ -95,4 +95,4 @@ Right-click the empty space below the tabs for what concerns the whole window: a
 
 When you make the sidebar narrow, the ages hide and buttons turn into icons, so that the titles have room. Hover over an icon for its name.
 
-The tab you are viewing always stays in view: when you change tabs elsewhere, the list scrolls to it, but not while you search, drag or select.
+When you change tabs outside the sidebar, the list scrolls to the tab you are viewing. It waits while you search, drag or select.

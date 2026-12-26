@@ -1076,6 +1076,193 @@ test("of tabs that closed in the same millisecond, the one that closed last reop
   assert.deepEqual(stripOrder(h, windowId), ["a", "b", "c", "d", "z"]);
 });
 
+for (const [how, move] of [
+  [
+    "is dragged to the top in Firefox",
+    (h, windowId, tabIds) => h.firefox.browser.tabs.move(tabIds[3], {windowId, index: 0}),
+  ],
+  ["is pinned in Firefox", (h, _windowId, tabIds) => h.firefox.browser.tabs.update(tabIds[3], {pinned: true})],
+  [
+    "is dropped at the top in the sidebar",
+    (h, windowId) => h.request("tab.place", {windowId, tabId: "d", targetId: "a", position: "before"}),
+  ],
+]) {
+  test(`a reopened tab keeps its place when the tab before it ${how} (#260)`, async () => {
+    for (const isRead of [true, false]) {
+      const h = setup();
+      const {windowId, tabIds} = h.firefox.openWindow(
+        ["a", "b", "c", "d", "x", "e", "f"].map(id => ({...page(id), active: id === "f", metadata: node(id)})),
+      );
+      await tree(h, windowId);
+      await h.firefox.browser.tabs.remove(tabIds[4]);
+      await h.idle();
+      await move(h, windowId, tabIds);
+      if (isRead) await tree(h, windowId);
+      await h.idle();
+      await reopenWith(h, windowId, ["firefox"]);
+      assert.deepEqual(stripOrder(h, windowId), ["d", "a", "b", "c", "x", "e", "f"]);
+    }
+  });
+}
+
+test("a reopened tab goes back among the tabs that moved around it together (#260)", async () => {
+  const h = setup();
+  const {windowId, tabIds} = h.firefox.openWindow(
+    ["a", "b", "c", "x", "d", "e", "z"].map(id => ({...page(id), active: id === "z", metadata: node(id)})),
+  );
+  await tree(h, windowId);
+  await h.firefox.browser.tabs.remove(tabIds[3]);
+  await h.idle();
+  for (const index of [0, 1, 2, 4, 5]) await h.firefox.browser.tabs.move(tabIds[index], {windowId, index: -1});
+  await h.idle();
+  await reopenWith(h, windowId, ["firefox"]);
+  assert.deepEqual(stripOrder(h, windowId), ["z", "a", "b", "c", "x", "d", "e"]);
+});
+
+test("closed tabs keep their places when Firefox reopens another one at a wrong place (#260)", async () => {
+  const h = setup();
+  const {windowId, tabIds} = h.firefox.openWindow(
+    ["a", "b", "c", "d", "e", "z"].map(id => ({...page(id), active: id === "z", metadata: node(id)})),
+  );
+  await tree(h, windowId);
+  await h.firefox.browser.tabs.remove([tabIds[1], tabIds[2], tabIds[4]]);
+  await h.idle();
+  for (const [id, index] of [
+    ["b", 1],
+    ["c", 3],
+    ["e", 1],
+  ]) {
+    const {tab: closed} = h.firefox.recentlyClosed.find(entry => entry.tab.url === page(id).url);
+    closed.index = index;
+    await h.firefox.browser.sessions.restore(closed.sessionId);
+    await h.idle();
+    const shown = stripOrder(h, windowId);
+    assert.deepEqual(
+      shown,
+      ["a", "b", "c", "d", "e", "z"].filter(name => shown.includes(name)),
+    );
+  }
+});
+
+test("a reopened tab keeps its place when the tabs on both sides of it changed places (#260)", async () => {
+  for (const [from, to, expected] of [
+    [3, 1, ["a", "d", "b", "x", "e"]],
+    [1, 2, ["a", "x", "d", "b", "e"]],
+  ]) {
+    const h = setup();
+    const {windowId, tabIds} = h.firefox.openWindow(
+      ["a", "b", "x", "d", "e"].map(id => ({...page(id), active: id === "e", metadata: node(id)})),
+    );
+    await tree(h, windowId);
+    await h.firefox.browser.tabs.remove(tabIds[2]);
+    await h.idle();
+    await h.firefox.browser.tabs.move(tabIds[from], {windowId, index: to});
+    await h.idle();
+    await reopenWith(h, windowId, ["firefox"]);
+    assert.deepEqual(stripOrder(h, windowId), expected);
+  }
+});
+
+test("a tab keeps its ID when the window is read before Firefox reports a new one with the same ID before it", async () => {
+  const h = setup();
+  const {windowId, tabIds} = h.firefox.openWindow(
+    ["a", "b"].map(id => ({...page(id), active: id === "a", metadata: node(id)})),
+  );
+  await tree(h, windowId);
+  const created = await h.firefox.browser.tabs.create({windowId, url: page("b").url, index: 0, active: false});
+  await h.firefox.browser.sessions.setTabValue(created.id, "node", node("b"));
+  const rows = await tree(h, windowId);
+  assert.equal(rows.find(row => row.id === "b").tabId, tabIds[1]);
+  assert.equal(new Set(rows.map(row => row.id)).size, 3);
+});
+
+test("many moves do not make Context Tree ask for the window's tabs each time (#260)", async () => {
+  const h = setup();
+  const names = [...Array(40).keys()].map(index => `t${index}`);
+  const {windowId, tabIds} = h.firefox.openWindow(
+    names.map(id => ({...page(id), active: id === "t0", metadata: node(id)})),
+  );
+  await tree(h, windowId);
+  const {query} = h.firefox.browser.tabs;
+  let asked = 0;
+  h.firefox.browser.tabs.query = (...args) => {
+    asked++;
+    return query(...args);
+  };
+  for (const id of tabIds.slice(1, 31)) {
+    await h.firefox.browser.tabs.move(id, {windowId, index: -1});
+    await h.idle();
+  }
+  assert.ok(asked < 10, `asked ${asked} times`);
+  // The places are still right.
+  const before = stripOrder(h, windowId);
+  await h.firefox.browser.tabs.remove([tabIds[4], tabIds[5], tabIds[6]]);
+  await h.idle();
+  const oldest = h.firefox.recentlyClosed.find(({tab}) => tab.title === "t4" || tab.url.endsWith("/t4"));
+  await h.firefox.browser.sessions.restore(oldest.tab.sessionId);
+  await h.idle();
+  await reopenWith(h, windowId, ["tree", "tree"]);
+  assert.deepEqual(stripOrder(h, windowId), before);
+});
+
+for (const [how, close] of [
+  ["together", async (firefox, ids) => firefox.browser.tabs.remove(ids)],
+  [
+    "one by one",
+    async (firefox, ids) => {
+      for (const id of ids) {
+        await firefox.browser.tabs.remove(id);
+        firefox.clock.advance(1000);
+      }
+    },
+  ],
+]) {
+  for (const commands of [
+    ["oldest", "tree", "tree"],
+    ["oldest", "oldest", "tree"],
+    ["tree", "oldest", "tree"],
+    ["tree", "tree", "tree"],
+  ]) {
+    test(`tabs closed ${how} in Firefox go back to their places when reopened with ${commands.join(", ")} (#260)`, async () => {
+      for (const order of [
+        [1, 2, 4],
+        [4, 2, 1],
+        [2, 4, 1],
+      ]) {
+        const h = setup();
+        const {windowId, tabIds} = h.firefox.openWindow(
+          ["a", "b", "c", "d", "e", "z"].map(id => ({...page(id), active: id === "z", metadata: node(id)})),
+        );
+        await tree(h, windowId);
+        // The user has moved a tab since anything read the window's tabs.
+        await h.firefox.browser.tabs.move(tabIds[3], {windowId, index: 0});
+        await h.idle();
+        await close(
+          h.firefox,
+          order.map(index => tabIds[index]),
+        );
+        await h.idle();
+        assert.deepEqual(stripOrder(h, windowId), ["d", "a", "z"]);
+        for (const command of commands) {
+          if (command === "tree") await reopenWith(h, windowId, ["tree"]);
+          else {
+            const [oldest] = h.firefox.recentlyClosed.map(entry => entry.tab).sort((x, y) => x.sessionId - y.sessionId);
+            await h.firefox.browser.sessions.restore(oldest.sessionId);
+            await h.idle();
+          }
+          const shown = stripOrder(h, windowId);
+          assert.deepEqual(
+            shown,
+            ["d", "a", "b", "c", "e", "z"].filter(id => shown.includes(id)),
+            `${order}`,
+          );
+        }
+        assert.equal(stripOrder(h, windowId).length, 6);
+      }
+    });
+  }
+}
+
 for (const commands of [
   ["tree", "tree", "tree"],
   ["firefox", "tree", "tree"],

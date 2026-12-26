@@ -118,7 +118,7 @@ function createFirefox({
   const windows = new Map();
   const tabs = new Map();
   const recentlyClosed = [];
-  // sessionId -> the closed tab's session value, which Firefox gives back when it reopens the tab.
+  // sessionId -> the closed tab's session values, which Firefox gives back when it reopens the tab.
   const closedValues = new Map();
   const closedPinned = new Set();
   // sessionId of a closed window -> its context and its tabs with their session values, which Firefox's Reopen
@@ -424,7 +424,8 @@ function createFirefox({
         const count = windowTabs(windowId).filter(item => item.pinned).length;
         const at = pinned ? Math.min(closed.index, count) : Math.max(closed.index, count);
         const restored = insert(windowId, {url: closed.url, title: closed.title, index: at, active: true, pinned});
-        if (closedValues.has(sessionId)) tabs.get(restored.id).metadata = clone(closedValues.get(sessionId));
+        Object.assign(tabs.get(restored.id), clone(closedValues.get(sessionId)));
+        events.tabs.onCreated.fire(clone(tabs.get(restored.id)));
         events.sessions.onChanged.fire();
         return {tab: restored};
       },
@@ -534,7 +535,8 @@ function createFirefox({
             const entry = {lastModified: clock.now(), tab: {sessionId, url, title, windowId: win, index, lastAccessed}};
             const older = recentlyClosed.findIndex(({lastModified}) => lastModified < entry.lastModified);
             recentlyClosed.splice(older < 0 ? recentlyClosed.length : older, 0, entry);
-            if (item.metadata) closedValues.set(sessionId, clone(item.metadata));
+            const {metadata, values} = item;
+            closedValues.set(sessionId, clone({...(metadata && {metadata}), ...(values && {values})}));
             if (item.pinned) closedPinned.add(sessionId);
           }
           if (item?.splitViewId) for (const other of unitOf(id)) delete other.splitViewId;
@@ -760,6 +762,11 @@ function createFirefox({
     windows,
     tabs,
     events,
+    // Firefox gives a group back with its window, under the ID it had.
+    restoreGroup: (id, tabIds) => {
+      const {windowId, index} = tabs.get(tabIds[0]);
+      regroup(tabIds, windowId, index, id);
+    },
     fault,
     clock,
     recentlyClosed,

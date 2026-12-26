@@ -31,8 +31,9 @@ function setup(tabs, options = {}) {
   };
   const parents = async (id = windowId) =>
     Object.fromEntries((await request("tree.get", {windowId: id})).map(node => [node.id, node.parentId]));
+  const native = id => firefox.windowTabs(windowId).find(item => item.metadata?.id === id).id;
   const contextWindow = contextId => [...firefox.windows.values()].find(win => win.contextId === contextId)?.id;
-  return {firefox, background, windowId, request, nativeStrip, group, parents, contextWindow};
+  return {firefox, background, windowId, request, nativeStrip, group, parents, native, contextWindow};
 }
 
 const row = (...ids) => ids.map(id => tab(id));
@@ -868,8 +869,7 @@ test("a group that changed between two closes comes back as it was last", async 
   await h.request("tab.close", {tabIds: ["c"]});
   await reopen(h, "b", "c");
   assert.deepEqual(await details(h.request), ["Renamed/New"]);
-  // Firefox reopens each tab at the index it had when it closed.
-  assert.equal(h.nativeStrip(), "a c:new b:new");
+  assert.equal(h.nativeStrip(), "a b:new c:new");
 });
 
 test("a tab closed before the rest of its group comes back into it, whoever closed it", async () => {
@@ -915,6 +915,101 @@ test("a tab that left its group for another window does not go back into it", as
   await reopen(h, "b", "c");
   assert.deepEqual(await h.request("group.list", {windowId: away}), []);
   assert.deepEqual(await details(h.request), ["Mine/Kept"]);
+});
+
+test("a reopened tab that was in no group stays out of the group it comes back into (#262)", async () => {
+  for (const together of [true, false]) {
+    const page = setup(row("a", "b", "c", "d", "z"));
+    await page.group("G", ["b", "d"]);
+    // c was between b and d before they became a group, and closes when Firefox has it right behind the group.
+    assert.equal(page.nativeStrip(), "a b:G d:G c z");
+    const close = ids => page.firefox.browser.tabs.remove(ids.map(page.native));
+    if (together) await close(["d", "c"]);
+    else for (const id of ["c", "d"]) await close([id]);
+    await page.request("tree.get");
+    // Firefox puts a tab between two tabs of a group into the group.
+    const closed = page.firefox.recentlyClosed.find(entry => entry.tab.title === "c").tab;
+    closed.index = 2;
+    const other = page.firefox.recentlyClosed.find(entry => entry.tab.title === "d").tab;
+    await page.firefox.browser.sessions.restore(other.sessionId);
+    for (let i = 0; i < 3; i++) await page.request("tree.get");
+    await page.request("tab.closed.restore", {latest: true});
+    for (let i = 0; i < 3; i++) await page.request("tree.get");
+    assert.equal(page.nativeStrip(), "a b:G d:G c z");
+  }
+});
+
+test("an undone close in Chrome keeps the tab in its group", async () => {
+  const page = setup(row("a", "b", "c", "z"));
+  await page.group("G", ["b", "c"]);
+  await page.request("tree.get");
+  const {tabs, sessions} = page.firefox.browser;
+  // Chrome reports that a closing tab left its group, then the close. It reopens it in its group, without its node.
+  const {remove} = tabs;
+  const groupId = page.firefox.windowTabs(page.windowId)[1].groupId;
+  tabs.remove = async ids => {
+    for (const id of [ids].flat()) {
+      page.firefox.events.tabs.onUpdated.fire(id, {groupId: -1}, {...page.firefox.tabs.get(id), groupId: -1});
+      delete page.firefox.tabs.get(id).metadata;
+    }
+    return remove(ids);
+  };
+  const {restore} = sessions;
+  sessions.restore = async id => {
+    const {tab: reopened} = await restore(id);
+    await tabs.group({groupId, tabIds: [reopened.id]});
+    return {tab: reopened};
+  };
+  const {record} = await page.request("tab.close", {tabIds: ["c"], record: true});
+  await page.request("branch.undo", {record});
+  for (let i = 0; i < 3; i++) await page.request("tree.get");
+  assert.equal(page.nativeStrip(), "a b:G c:G z");
+});
+
+test("a closed tab comes back into its group after the group's window was closed and reopened (#272)", async () => {
+  for (const isUngrouped of [false, true]) {
+    const page = setup(row("a", "b", "c", "z"));
+    const groupId = await page.group("Trip", ["b", "c"], {color: "green"});
+    await page.request("group.note.set", {groupId, note: "Kept"});
+    await page.firefox.browser.tabs.remove(page.native("b"));
+    await page.request("tree.get");
+    const other = page.firefox.openWindow([{url: "https://example.com/other", active: true}]);
+    const elsewhere = () => page.background.request("tree.get", {windowId: other.windowId});
+    await page.firefox.browser.tabs.remove(page.firefox.windowTabs(page.windowId).map(item => item.id));
+    await elsewhere();
+    page.firefox.events.sessions.onChanged.fire();
+    await elsewhere();
+    await elsewhere();
+    // Firefox gives the group back with its window, under the same ID.
+    await page.firefox.browser.sessions.restore(`closed-window-${page.windowId}`);
+    const windowId = [...page.firefox.windows.values()].at(-1).id;
+    const native = id => page.firefox.windowTabs(windowId).find(item => item.metadata?.id === id).id;
+    page.firefox.restoreGroup(groupId, [native("c")]);
+    page.firefox.events.sessions.onChanged.fire();
+    for (let i = 0; i < 3; i++) await elsewhere();
+    const request = (method, params = {}) => page.background.request(method, {windowId, ...params});
+    if (isUngrouped) await page.firefox.browser.tabs.ungroup([native("c")]);
+    else await request("group.close", {groupId});
+    const wanted = isUngrouped ? ["b"] : ["c", "b"];
+    for (const id of wanted) {
+      const entry = page.firefox.recentlyClosed.find(({tab: closed}) => closed?.title === id);
+      entry.tab.windowId = windowId;
+      await page.firefox.browser.sessions.restore(entry.tab.sessionId);
+      for (let i = 0; i < 3; i++) await elsewhere();
+    }
+    const groups = (await request("group.list")).result;
+    const shown = page.firefox.windowTabs(windowId).map(item => `${item.metadata.id}${item.groupId ? ":G" : ""}`);
+    if (isUngrouped) {
+      assert.deepEqual(groups, []);
+      assert.deepEqual(shown, ["a", "b", "c", "z"]);
+    } else {
+      assert.deepEqual(
+        groups.map(({title, color, note}) => [title, color, note]),
+        [["Trip", "green", "Kept"]],
+      );
+      assert.deepEqual(shown, ["a", "b:G", "c:G", "z"]);
+    }
+  }
 });
 
 test("a closed group survives when Firefox closes its only reopened tab", async () => {

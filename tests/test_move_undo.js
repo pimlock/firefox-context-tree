@@ -1773,6 +1773,47 @@ test("moving tabs to an empty saved context leaves no blank tab with them (#162)
   assert.deepEqual(saved(h, "work"), expected(tabs.slice(0, 2)));
 });
 
+for (const isDragged of [false, true]) {
+  const how = isDragged ? "dragging a tab" : "Move to… with a tab";
+  test(`${how} into an open, untouched empty context closes its blank tab, but never a used one (#231)`, async () => {
+    for (const [use, isKept] of [
+      [null, false],
+      [{status: "loading"}, true],
+      [{pinned: true}, true],
+      ["group", true],
+      [{note: "Later"}, true],
+      [{url: "https://example.com/first", title: "First"}, true],
+      ["other", true],
+    ]) {
+      const tabs = [tab("r", null, {active: true}), tab("c", "r"), tab("stay")];
+      const h = setup({
+        contexts: {now: {id: "now", name: "Now", tabs}, work: {id: "work", name: "Work", tabs: []}},
+        live: ["now"],
+      });
+      const {windowId} = (await h.request("context.open", {contextId: "work"})).result;
+      const [blank] = await liveTree(h, windowId);
+      if (use?.note) await h.request("tab.note.set", {windowId, tabId: blank.id, note: use.note});
+      else if (use === "group") await h.request("group.create", {windowId, tabIds: [blank.id], title: "Plans"});
+      else if (use === "other") await fakeOpen(h, windowId, "https://example.com/other");
+      else if (use) Object.assign(h.firefox.tabs.get(blank.tabId), use);
+      const destination = isDragged ? {targetWindowId: windowId} : {contextId: "work"};
+      const params = {windowId: windowOf(h, "now"), tabIds: ["r"], includeDescendants: true, ...destination};
+      const reply = await h.request("tab.move", params);
+      assert.equal(reply.ok, true, reply.error);
+      const native = h.firefox.windowTabs(windowId);
+      assert.equal(
+        native.some(item => item.id === blank.tabId),
+        isKept,
+        JSON.stringify(use),
+      );
+      assert.equal(native.filter(item => item.active).length, 1);
+      if (isKept) continue;
+      assert.deepEqual(links(await liveTree(h, windowId)), links(tabs.slice(0, 2)));
+      assert.deepEqual(saved(h, "work"), expected(tabs.slice(0, 2)));
+    }
+  });
+}
+
 test("undo close branch does not restore a tab of the branch that is open in another window (#134)", async () => {
   const h = setup();
   const other = h.firefox.openWindow([{url: "https://example.com/elsewhere"}]);

@@ -320,14 +320,21 @@ async function readWindowTree(windowId, appearance, persist) {
   const win = await browser.windows.get(windowId);
   invariant(!win.incognito, "privateWindow");
   const tabs = (await browser.tabs.query({windowId})).filter(tab => !removedTabIds.has(tab.id));
+  noteTabOrder(windowId, tabs);
   const stored = await readTabNodes(tabs);
   // Stable ID -> native ID of the tab that has it.
   const allIds = new Map();
+  // Stable ID -> native ID of the tab that had it first. A copy, or a reopened tab, can be anywhere in the strip.
+  const owners = new Map();
+  tabs.forEach(({id}, index) => {
+    const own = stored[index]?.id;
+    if (own) owners.set(own, Math.min(id, owners.get(own) ?? id));
+  });
   const nodes = tabs.map((tab, index) => {
     let value = stored[index];
-    const isOwn = value?.id && !allIds.has(value.id);
+    const isOwn = value?.id && owners.get(value.id) === tab.id;
     // A copy that Firefox made just now. Two tabs with one ID can also come back together with their window.
-    if (value?.id && !isOwn && openingTimes.has(tab.id) && !openingTimes.has(allIds.get(value.id))) {
+    if (value?.id && !isOwn && openingTimes.has(tab.id) && !openingTimes.has(owners.get(value.id))) {
       value = copiedNode(value, openingTimes.get(tab.id));
     }
     const id = isOwn ? value.id : assignedTabId(tab.id, allIds);
@@ -727,9 +734,9 @@ async function closeUnusedSpare(windowId) {
   const blankId = await browser.sessions.getWindowValue(windowId, SPARE_WINDOW_KEY);
   if (!blankId) return;
   const [tab, ...others] = await browser.tabs.query({windowId});
-  if (others.length || tab.pinned || tab.status === "loading" || awaitsSite(tab)) return;
+  if (others.length) return;
   const [node] = await windowTree(windowId);
-  if (node.id !== blankId || !isBlankTab(node) || (await closedTabSessions(windowId)).length) return;
+  if (node.id !== blankId || !isUntouchedBlank(tab, node) || (await closedTabSessions(windowId)).length) return;
   await browser.windows.remove(windowId);
 }
 
@@ -957,11 +964,6 @@ async function closeTabs(params) {
     const {remaining: left} = partitionTree(tree, [...closed], false);
     await gatherBranches(liveId, orphans(tree, left)).catch(() => {});
   }
-  rememberClosedTogether(
-    liveId,
-    tree,
-    targets.filter(tab => closed.has(tab.id)),
-  );
   await rememberClosedGroups(
     dissolved,
     targets.filter(tab => closed.has(tab.id)),
@@ -1153,7 +1155,7 @@ async function rejoinSavedTab(tabId, windowId, {url, title}) {
   const open = await openTabNodeIds();
   const same = order.filter(node => node.url === url && savedPageTitle(node) === title && !open.has(node.id));
   if (same.length !== 1) return;
-  await writeTabNode(tabId, same[0]);
+  await writeLostNode(tabId, same[0]);
   await placeBack(windowId, {order, tabs: same}, new Set([same[0].id]));
 }
 
@@ -1531,7 +1533,7 @@ async function dispatch({v, method, params = {}} = {}) {
     case "tab.mute":
       return await muteTabs(params);
     case "tab.move":
-      return await moveTabs(params, await followsMovedTabs(params));
+      return await withoutUnusedBlank(await moveTabs(params, await followsMovedTabs(params)));
     case "tab.focus": {
       const node = (await windowTree(params.windowId)).find(tab => tab.id === params.tabId);
       invariant(node, "tabMissing");
@@ -1570,7 +1572,7 @@ async function dispatch({v, method, params = {}} = {}) {
     case "group.close":
       return await closeGroup(params);
     case "group.move":
-      return await moveGroup(params, await followsMovedTabs(params));
+      return await withoutUnusedBlank(await moveGroup(params, await followsMovedTabs(params)));
     case "group.place":
       return await placeGroup(params);
     case "group.note.get":
@@ -1879,7 +1881,8 @@ browser.tabs.onCreated.addListener(tab => {
   void serialize(async () => {
     try {
       const current = await browser.tabs.get(tab.id);
-      const stored = await newTabNode(current, tab.windowId, id => id < tab.id && !opening.has(id));
+      let stored = await newTabNode(current, tab.windowId, id => id < tab.id && !opening.has(id));
+      if (stored?.id) stored = await takeBackId(current, stored);
       await closedParentsLoaded;
       if (closedParents.has(stored?.id)) placeReopened({parents: true});
       const tree = !Object.hasOwn(stored ?? {}, "openedAt") ? await windowTree(current.windowId) : null;
@@ -1985,12 +1988,13 @@ browser.tabs.onRemoved.addListener((tabId, {windowId, isWindowClosing}) => {
   if (activeTabs.get(windowId) === tabId) activeTabs.delete(windowId);
   removedTabIds.add(tabId);
   const node = cachedTabNode(tabId);
+  if (!isWindowClosing) rememberClosedPlace(windowId, tabId, node);
   if (node?.id && !isWindowClosing) {
     rememberClosedParent(node.id, node.parentId);
     noteReturnedTabClosed(windowId, node.id);
     gatherStrays(windowId, {leftId: node.id});
   }
-  rememberClosedTab(tabId, isWindowClosing ? null : node?.id);
+  rememberClosedTab(tabId, node?.id, isWindowClosing);
   forgetAddress(tabId);
   forgetTabNode(tabId);
   placedTabs.delete(tabId);
@@ -2043,10 +2047,11 @@ function placeReopened({parents, created}) {
     void serialize(async () => {
       const check = reopenCheck;
       reopenCheck = null;
+      await ungroupReopenedTabs().catch(() => {});
       // Groups first: a tab that joins a group goes to its edge, and is then placed among the group's tabs.
       await regroupReopenedTabs().catch(() => {});
       await placeReopenedTabs().catch(() => {});
-      await placeTabsClosedTogether().catch(() => {});
+      await placeClosedTabs().catch(() => {});
       await saveReturnedBranches().catch(() => {});
       await saveReturnedContexts().catch(() => {});
       const parentIsBack = await reopensClosedParent(check.created);

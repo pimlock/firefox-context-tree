@@ -251,6 +251,70 @@ test("the old tab comes back beside the tab in the container, which keeps its pl
   }
 });
 
+test("the old tab gets its children back when its replacement in the container is closed (#292)", async () => {
+  for (const [name, reopen] of Object.entries(reopeners)) {
+    const tabs = [
+      tab("p"),
+      tab("b", "p", {note: "Read", label: "Mine"}),
+      tab("b1", "b"),
+      tab("c", null, {active: true}),
+    ];
+    const h = await setup(tabs);
+    const nodes = async () => [...(await h.tree()).values()].map(node => `${node.id}<${node.parentId ?? ""}`);
+    await h.request("tab.reopen-in-container", {tabIds: ["b"], containerId: WORK});
+    const old = h.firefox.recentlyClosed[0];
+    await h.firefox.browser.tabs.remove(h.firefox.windowTabs(h.windowId)[1].id);
+    assert.deepEqual(await nodes(), ["p<", "b1<p", "c<"]);
+    // Firefox does not keep a tab whose page never answered.
+    const inWork = h.firefox.recentlyClosed.splice(0, h.firefox.recentlyClosed.length, old)[0];
+    await reopen(h);
+    for (let i = 0; i < 4; i++) await h.tree();
+    assert.deepEqual(await nodes(), ["p<", "b<p", "b1<b", "c<"], name);
+    const {note, label, cookieStoreId} = (await h.tree()).get("b");
+    assert.deepEqual([note, label, cookieStoreId], ["Read", "Mine", "firefox-default"]);
+    // The tab in the container can come back too, and then has an ID of its own.
+    h.firefox.recentlyClosed.unshift(inWork);
+    await reopen(h);
+    for (let i = 0; i < 4; i++) await h.tree();
+    const shown = await nodes();
+    assert.equal(new Set(shown.map(text => text.split("<")[0])).size, 5);
+    assert.deepEqual(
+      shown.filter(text => /^(p|b|b1|c)</.test(text)),
+      ["p<", "b<p", "b1<b", "c<"],
+    );
+  }
+});
+
+test("the old tab that gets its ID back keeps the newer note, name and folding (#292)", async () => {
+  for (const isRestarted of [false, true]) {
+    const tabs = [tab("b", null, {note: "Old", label: "Old name"}), tab("b1", "b"), tab("c", null, {active: true})];
+    const h = await setup(tabs);
+    await h.request("tab.reopen-in-container", {tabIds: ["b"], containerId: WORK});
+    const old = h.firefox.recentlyClosed[0];
+    await h.request("tab.note.set", {tabId: "b", note: "New"});
+    await h.request("tab.name.set", {tabId: "b", name: "New name"});
+    await h.request("tab.fold", {tabId: "b", folded: true});
+    await h.request("context.save");
+    if (!isRestarted) await h.request("tab.note.set", {tabId: "b", note: "Newest"});
+    await h.firefox.browser.tabs.remove(h.firefox.windowTabs(h.windowId)[0].id);
+    await h.tree();
+    // After a restart of the background, only the saved context has them.
+    if (isRestarted) {
+      for (const event of Object.values(h.firefox.events).flatMap(group => Object.values(group))) event.listeners = [];
+    }
+    const background = isRestarted ? loadBackground(h.firefox) : h.background;
+    const nodes = async () => (await background.request("tree.get", {windowId: h.windowId})).result;
+    await nodes();
+    await h.firefox.browser.sessions.restore(old.tab.sessionId);
+    for (let i = 0; i < 4; i++) await nodes();
+    const [back, child] = await nodes();
+    assert.deepEqual(
+      [back.id, back.note, back.label, back.folded, child.parentId],
+      ["b", isRestarted ? "New" : "Newest", "New name", true, "b"],
+    );
+  }
+});
+
 test("the old tab of a group comes back into the group, also after the group was closed and came back", async () => {
   const h = await setup([tab("a"), tab("g"), tab("h")]);
   const group = await h.request("group.create", {tabIds: ["g", "h"], title: "Trip"});

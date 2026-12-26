@@ -33,6 +33,7 @@ function page({hasFocus = true, windowFocused = true, file = "../extension/keep-
       // The background knows the stable IDs of the tabs by their native ones.
       runtime: {sendMessage: async ({stableIdOf}) => state.ids[stableIdOf] ?? null},
       tabs: {
+        query: async () => (state.current ? [{id: state.current}] : []),
         onActivated: {
           addListener: listener => activated.add(listener),
           removeListener: listener => activated.delete(listener),
@@ -295,7 +296,7 @@ test("the keyboard stays where it is when the close did not take it from here", 
 });
 
 test("reopening the current tab gives the keyboard back too, but not after another switch (#447)", async () => {
-  const reopen = async (events, {gap = 20, wait = 50, latency = 2, id = "gamma"} = {}) => {
+  const reopen = async (events, {gap = 20, wait = 50, latency = 2, id = "gamma", current = 5} = {}) => {
     const h = page();
     h.state.ids = {5: "gamma", 6: "other"};
     h.state.latency = latency;
@@ -305,6 +306,7 @@ test("reopening the current tab gives the keyboard back too, but not after anoth
     first();
     h.state.now += gap;
     second();
+    h.state.current = current;
     await h.pass(1000);
     return h.state.opened.length;
   };
@@ -313,6 +315,8 @@ test("reopening the current tab gives the keyboard back too, but not after anoth
   assert.equal(await reopen(shows(gamma)), 1);
   assert.equal(await reopen(h => shows(gamma)(h).reverse()), 1, "in the other order");
   assert.equal(await reopen(shows({tabId: 6, previousTabId: 1})), 0, "the user showed another tab");
+  assert.equal(await reopen(shows(gamma), {current: 6}), 0, "the user showed another tab right after it");
+  assert.equal(await reopen(shows(gamma), {current: null}), 0, "the window is gone");
   assert.equal(await reopen(shows({tabId: 7, previousTabId: 1})), 0, "the user opened a tab");
   assert.equal(await reopen(shows({tabId: 5})), 0, "a tab closed");
   assert.equal(await reopen(shows(gamma), {gap: 32}), 0, "the user left before the switch");

@@ -60,19 +60,6 @@ run_lint() {
   echo "==> web-ext lint (web-ext $(web-ext --version))"
   # --self-hosted: the add-on ships its own update_url (GitHub Pages), which AMO-hosted add-ons may not.
   web-ext lint --self-hosted --source-dir extension
-  echo "==> web-ext lint as addons.mozilla.org runs it for a listed add-on"
-  # update_url leaves with the build for the listed track. The warning is about Firefox for Android, which Context Tree
-  # does not support.
-  local listed
-  listed=$(web-ext lint --output json --source-dir extension || true)
-  node -e '
-    const {errors, warnings} = JSON.parse(process.argv[1]);
-    const other = [...errors, ...warnings].filter(
-      ({code}) => !["MANIFEST_UPDATE_URL", "KEY_FIREFOX_ANDROID_UNSUPPORTED_BY_MIN_VERSION"].includes(code),
-    );
-    for (const {code, file, line, message} of other) console.error(`${code} ${file ?? ""}:${line ?? ""} ${message}`);
-    process.exit(other.length ? 1 : 0);
-  ' "$listed"
   echo "==> Firefox package holds exactly the tracked files in extension/"
   local artifacts
   artifacts=$(mktemp -d)
@@ -84,6 +71,8 @@ run_lint() {
     return 1
   fi
   rm -rf "$artifacts"
+  echo "==> The build without update_url, linted as addons.mozilla.org does for a listed add-on"
+  scripts/build-listed.sh --check
 }
 
 run_rust() {

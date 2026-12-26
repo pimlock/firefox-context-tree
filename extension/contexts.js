@@ -2165,11 +2165,11 @@ function actionButtons(item) {
   return box;
 }
 
-// The tab's favicon when Firefox reports a safe one, otherwise a page icon.
+// The tab's favicon when it is one of those site-icons.js allows, otherwise a page icon.
 function siteIcon(tab) {
   const box = element("span", "tree-icon");
   box.append(icon("tab"));
-  if (typeof tab.favIconUrl === "string" && /^(https?:|data:image\/|(moz|chrome)-extension:)/i.test(tab.favIconUrl)) {
+  if (typeof tab.favIconUrl === "string" && SHOWN_ICON.test(tab.favIconUrl)) {
     const image = element("img");
     image.alt = "";
     image.decoding = "async";
@@ -2488,21 +2488,17 @@ function renderPreview() {
     };
     if (step.archive) editor.placeholder = t("archiveNotePlaceholder");
     out.push(editor);
+    const escHint = ["esc", ESC_CLOSES ? t("paletteCloseUnsaved") : t("paletteBack")];
     if (step.archive) {
       const confirm = element("button", "primary");
       confirm.append(shortcutCaps(MOD_ENTER), t("archiveConfirm"));
       confirm.type = "button";
       confirm.onclick = () => commitNote(editor.value);
       const buttons = element("div", "actions");
-      buttons.append(confirm);
+      buttons.append(confirm, hintRow([escHint]));
       out.push(buttons);
     } else {
-      out.push(
-        hintRow([
-          [MOD_ENTER, t("saveNote")],
-          ["esc", ESC_CLOSES ? t("paletteCloseUnsaved") : t("paletteBack")],
-        ]),
-      );
+      out.push(hintRow([[MOD_ENTER, t("saveNote")], escHint]));
     }
     preview.replaceChildren(...out);
     editor.focus();

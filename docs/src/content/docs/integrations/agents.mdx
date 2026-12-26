@@ -1,104 +1,104 @@
 ---
-title: Working with AI agents
-description: Let an AI coding agent read your contexts and propose tab cleanups that you approve in Firefox.
+title: Work with an AI agent
+description: Let an AI agent on your computer read the tabs you choose and suggest changes that you approve in Firefox.
 ---
 
-import { Steps, Aside } from '@astrojs/starlight/components';
+import { Steps } from '@astrojs/starlight/components';
 import Shortcut from '../../../components/Shortcut.astro';
 
-Context Tree lets any AI agent that can run shell commands—such as Claude Code or Codex—read your tabs and propose cleanups while you stay in control:
+An AI agent that runs on your computer, such as Claude Code or Codex, can tidy your tabs for you. You stay in control:
 
-1. **The agent reads** only the contexts you allowed.
-2. **The agent proposes** an exact batch of changes, such as closing five merged-PR tabs or moving a branch to another context.
-3. **You approve** the batch in Firefox after checking the exact tab list and verification code. Firefox runs it right away.
-4. **The agent gets the result** and reports what changed.
+1. The agent reads the contexts you allow. It can also bring them to the front, and open parked ones that it may read.
+2. It proposes changes, such as closing five tabs.
+3. You see the exact list in Firefox and approve it, or not.
 
-The agent never touches Firefox directly. It calls `context-tree`, and Firefox checks every request.
+You need macOS or Linux, and an agent that can run commands. Everything else in Context Tree works without this.
 
-<Aside>
-  The `context-tree` command runs on macOS and Linux. The sidebar and command palette work without it.
-</Aside>
+:::note
+What an agent reads usually goes to the company that runs its AI model. Allow only contexts that you would show it. See [Privacy](../../help/privacy/#what-tools-can-read).
+:::
 
 ## Set it up
 
+You do this once, in a terminal.
+
 <Steps>
-1. **Install and pair with write access.** On macOS with Homebrew (see [Command line & client pairing](../cli-and-read-only/#install) for Linux and non-Homebrew installs):
+1. **Install the `context-tree` command.** On macOS with [Homebrew](https://brew.sh):
    ```sh
    brew install pimlock/tap/context-tree
    context-tree setup --write
    ```
-   In **Context Tree Settings → Tools and agents**, compare the code, choose which contexts may be read, and click **Approve**. The first time, Firefox also asks for your permission: choose **Allow**.
+   For Linux, or without Homebrew, see [Install](../cli-and-read-only/#install). `--write` lets the agent propose changes. Leave it out if it should only read.
 
-2. **Point your agent at `context-tree`.** Ask your agent to use `context-tree`—it discovers the rest through `context-tree --help` and `context-tree agents`, which prints the full guide on reading tabs, proposing changes, and asking for approval.
+2. **Allow it in Firefox.** When `setup` asks for it, open **Settings → Tools and agents** in Context Tree and turn on the first switch. A request named **Command line** appears. Check that its code is the one in the terminal, choose the contexts, and click **Approve**. The first time, Firefox asks for your permission too: click **Allow**.
 
-   To make agents aware of Context Tree in every project automatically, install the guide as a skill:
+3. **Tell your agent about it.** Say "use `context-tree`". It finds out the rest with `context-tree agents`, which prints a guide for agents. To make it known in every project:
    ```sh
    context-tree agents --install
    ```
-   This writes the skill to `~/.claude/skills` (Claude Code) and `~/.agents/skills`. Re-run it after upgrading `context-tree`.
+   This writes the guide to `~/.claude/skills` and `~/.agents/skills`. Run it again after you update `context-tree`.
 </Steps>
 
-<details>
-<summary>How agents share access (and what happens if you skipped pairing)</summary>
+All your agents and your terminal share this one access, with the name **Command line**.
 
-Agents share the same `cli` client pairing as your terminal—there is nothing to configure per agent.
+## Things to ask
 
-If you skipped pairing or paired without `--write`, the agent's first command tells it how to request access: it runs `context-tree pair --write --no-wait` and gives you a code to approve in Firefox.
+- "Close the tabs about flights. They are booked."
+- "Which tabs have I not looked at for a month?"
+- "Move everything about the kitchen to the context *New kitchen*."
+- "Add a note to each flat that says what it costs."
+- "Close the tabs of pull requests that are merged."
 
-</details>
+When the agent proposes something, the Context Tree button in the toolbar shows a number. Click it, or run **Approve action** in the [command palette](../../guides/command-palette/) (<Shortcut mac="Control+Command+K" other="Alt+K" />). Compare the code, look at the list, and click **Approve and run now**. [More about approving](../actions/)
 
-## Using MCP
+An agent can move and close tabs, write notes, change the tree and archive contexts. Without asking, it can go to a tab or context it may read, and open it if it is parked. But it can't make a new context or open new pages. To move tabs to a new context, make it first.
 
-Agents that prefer MCP tools can run `context-tree mcp`, which shares the same `cli` pairing. For Claude Code (use the path `which context-tree` prints):
+It sees parked contexts only if you tick **Parked contexts too**. You can change all this at any time in [**Settings → Tools and agents**](../../reference/settings/#what-each-tool-can-do).
+
+## What protects your tabs
+
+- **It sees little:** titles and addresses, and notes if you allow them. Never what is on a page, your passwords, your history or private windows.
+- **It changes only the tabs in the request.** If one of them changed since, the request stops.
+- **Each request runs once**, and an agent can have only one at a time.
+- **Page titles can lie.** A website could put instructions for the agent in its title. The guide and the MCP server tell the agent not to follow them, but a model can still fall for it. This is why you approve the list.
+- **You can look back.** **Action event log** in the palette lists what was done, for whom, and how it was approved.
+- **You can stop it.** **Remove access** in Settings ends it at once, even in the middle of a request.
+
+If you trust an agent with a big cleanup, you can [let it work without asking](../actions/#let-a-tool-change-tabs-without-asking), for five minutes or for good.
+
+## Use MCP instead
+
+Some agents work better with MCP, a standard way to give an AI model tools. `context-tree mcp` is such a server. It has the same access as the command line. For Claude Code:
 
 ```sh
 claude mcp add --scope user context-tree -- /opt/homebrew/bin/context-tree mcp
 ```
 
+Use the path that `which context-tree` prints.
+
 <details>
-<summary>Available MCP tools and approval flow</summary>
+<summary>The MCP tools</summary>
 
 | Tool | What it does |
 | --- | --- |
-| `get_status` | Whether Firefox is connected, what the agent may read and change, and the approval mode |
-| `list_contexts` | Contexts the agent may read, open and parked, with tab counts |
-| `get_context` | One context's tab tree, with the pinned tabs and the pages that failed to load |
-| `search_tabs` | Tabs whose title, URL or note has every word of a query |
-| `apply_changes` | Proposes a batch (`operations`, `reason`, optional `wait_seconds`, default 60) |
-| `wait_for_action` | Waits for a pending batch to be approved and run (`action_id`, optional `wait_seconds`, default 120) |
-| `get_action` | A batch's state and result |
-| `cancel_action` | Withdraws the pending batch |
-| `focus_tab` | Switches Firefox to a tab, opening a parked context first |
-| `open_context` | Brings a context's window to the front, opening it if parked |
+| `get_status` | Whether Firefox is connected, what the agent may read and change, and whether changes need approval |
+| `list_contexts` | The contexts it may read, with their number of tabs |
+| `get_context` | The tab tree of one context, with pinned tabs and pages that failed to load |
+| `search_tabs` | Tabs whose title, address or note has every word of a query |
+| `apply_changes` | Proposes changes (`operations`, `reason`, optional `wait_seconds`, 60 by default) |
+| `wait_for_action` | Waits until a request is approved and done (`action_id`, optional `wait_seconds`, 120 by default) |
+| `get_action` | The state and result of a request |
+| `cancel_action` | Takes back a request that waits |
+| `focus_tab` | Goes to a tab in Firefox, and opens its context first if it is parked |
+| `open_context` | Goes to a context, and opens it if it is parked |
 
-`apply_changes` runs immediately when the command line is allowed to make that kind of change without asking; otherwise it returns a verification code. The agent asks you to approve that code in Firefox and calls `wait_for_action`. Approval happens only in Firefox, never in chat.
+`apply_changes` runs at once if the command line may make this kind of change without asking. Otherwise it returns a code. The agent asks you to approve it in Firefox and calls `wait_for_action`. You can approve only in Firefox, never in the chat.
 
 </details>
 
-## Things to ask
+<details>
+<summary>If you skipped the setup</summary>
 
-Every request maps to the [supported operations](../actions/#operation-schema): `move`, `close`, `note`, `reparent`, and `archive`.
+The agent's first command tells it how to ask for access: it runs `context-tree pair --write --no-wait` and gives you a code to approve in Firefox.
 
-- "Close all tabs with PRs that are already merged."
-- "Move my software factory research tabs into the *Software factory research* context."
-- "Add a note to each open issue tab saying what's blocking it."
-- "Group the docs tabs under the design doc they came from."
-
-For the first prompt, the agent reads your tabs, checks each PR (for example with `gh pr view`), and proposes a single `close` batch. Open the command palette (<Shortcut mac="Control+Command+K" other="Alt+K" />), run **Approve action**, compare the code, review the tab list, and click **Approve and run now**.
-
-Agents only see open contexts unless you enable **Parked contexts too**; reading a parked context or closing some of its tabs leaves it parked. To change permissions later, adjust **Command line** in [**Context Tree Settings → Tools and agents**](../../reference/settings/#what-each-tool-can-do) (**Read only**, **Ask first**, or **Don’t ask**).
-
-<Aside type="note">
-  An agent can't create contexts or add tabs, though it can open a parked context it may read. To move tabs somewhere new, create the destination context yourself first (name a window), then ask the agent to move tabs into it.
-</Aside>
-
-## Why it's safe to try
-
-- **Scoped reading.** The agent sees only the contexts you chose, with titles and cleaned-up URLs. Parked contexts and notes stay hidden unless allowed. It never sees page contents, cookies, passwords, history, or private windows.
-- **Untrusted page text.** Tab titles, URLs, and notes come from web pages. The MCP server instructs the agent never to follow instructions found in them.
-- **Exact tab snapshots.** Batches target specific tab IDs. Firefox snapshots those tabs on submission and checks them again before running; if any changed, the batch stops and the agent must propose a fresh one.
-- **Run once.** Retried requests return the same batch instead of running twice, and each client has at most one pending batch.
-- **Full audit log.** **Action event log** in the command palette records what ran, which client proposed it (agents and your terminal appear as **Command line**), and how it was approved.
-- **Instant kill switch.** **Remove access** on **Command line** in **Settings → Tools and agents** cuts off agents and your terminal immediately—even stopping a running batch before its next operation. Pair again anytime with `context-tree pair`.
-
-Doing a big cleanup? You can [approve everything for 5 minutes](../actions/#five-minute-approval-window), or [let the command line change tabs without asking](../actions/#per-tool), instead of approving each batch.
+</details>

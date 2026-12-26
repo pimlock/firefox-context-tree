@@ -7,6 +7,7 @@
 //   node scripts/release.js verify-tag vX.Y.Z        # valid, and newer than every other release tag
 //   node scripts/release.js tag-version vX.Y.Z       # print X.Y.Z, or fail if the tag is not a release tag
 //   node scripts/release.js stamp vX.Y.Z             # write the tag's version into extension/manifest.json
+//   node scripts/release.js listed-manifest [vX.Y.Z]  # print the manifest for addons.mozilla.org's own listing
 //   TAGS=... RELEASED=... node scripts/release.js unreleased-tags
 //                                                    # newline lists in, release tags newer than every
 //                                                    # GitHub Release out, oldest first
@@ -80,6 +81,18 @@ function setManifestVersion(text, version) {
   if (!pattern.test(text)) throw new Error('manifest.json has no top-level "version" field.');
   const updated = text.replace(pattern, `$1"${version}"`);
   if (JSON.parse(updated).version !== version) throw new Error("Could not update the manifest version.");
+  return updated;
+}
+
+// The manifest of a build that addons.mozilla.org lists and updates itself. It refuses one with an update_url
+// (MANIFEST_UPDATE_URL), and Firefox asks it for updates only when there is none.
+function listedManifest(text) {
+  const updated = text.replace(/^ {6}"update_url": "[^"]*",\n/m, "");
+  const manifest = JSON.parse(text);
+  delete manifest.browser_specific_settings.gecko.update_url;
+  if (updated === text || JSON.stringify(JSON.parse(updated)) !== JSON.stringify(manifest)) {
+    throw new Error("Could not remove update_url from the manifest.");
+  }
   return updated;
 }
 
@@ -194,6 +207,12 @@ function main([command, ...args]) {
       console.log(version);
       return;
     }
+    case "listed-manifest": {
+      const [tag] = args;
+      const text = listedManifest(readFileSync(MANIFEST, "utf8"));
+      process.stdout.write(tag === undefined ? text : setManifestVersion(text, versionFromTag(tag)));
+      return;
+    }
     case "add-update": {
       const [file, version, link, sha256] = args;
       let text = "";
@@ -220,7 +239,7 @@ function main([command, ...args]) {
     }
     default:
       throw new Error(
-        "Usage: release.js next-version [auto|patch|minor|major] | verify-tag vX.Y.Z | tag-version vX.Y.Z | stamp vX.Y.Z | unreleased-tags | add-update FILE X.Y.Z URL SHA256",
+        "Usage: release.js next-version [auto|patch|minor|major] | verify-tag vX.Y.Z | tag-version vX.Y.Z | stamp vX.Y.Z | listed-manifest [vX.Y.Z] | unreleased-tags | add-update FILE X.Y.Z URL SHA256",
       );
   }
 }
@@ -241,6 +260,7 @@ module.exports = {
   checkNewer,
   compareVersions,
   latestReleased,
+  listedManifest,
   nextVersion,
   parseVersion,
   setManifestVersion,

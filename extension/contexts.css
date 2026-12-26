@@ -167,6 +167,7 @@ mark { background: none; color: var(--accent); font-weight: 650; }
 .actions button.primary { border-color: var(--accent-line); }
 .action-box { display: grid; gap: 3px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--bg); }
 .option-row { display: flex; align-items: center; gap: 6px; font-size: 12px; }
+.actions .hint-row { align-self: center; margin: 0 0 0 7px; }
 .hint-row { display: flex; gap: 12px; color: var(--muted); font-size: 11.5px; }
 .note-editor { width: 100%; min-height: 160px; padding: 8px; border: 1px solid var(--line); border-radius: 7px; background: var(--bg); resize: vertical; }
 

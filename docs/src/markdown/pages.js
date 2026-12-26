@@ -1,4 +1,5 @@
 import { getCollection } from 'astro:content';
+import { movedAnchors, movedPages } from '../moved.js';
 import { escapeText, toMarkdown } from './convert.js';
 
 const root = new URL(`${import.meta.env.BASE_URL.replace(/\/$/, '')}/`, import.meta.env.SITE);
@@ -9,6 +10,14 @@ export const absoluteUrl = path => new URL(path, root).href;
 export const markdownUrl = id => absoluteUrl(`${id}.md`);
 
 export const getPages = () => getCollection('docs', ({ id, data }) => !data.draft && id !== '404');
+
+/** What stands at the Markdown address of a page that is gone: links to the pages that have its content now. */
+export async function movedMarkdown(id) {
+  const targets = [movedPages[id], ...Object.values(movedAnchors[id] ?? {})].map(target => target.split('#')[0]);
+  const pages = new Map((await getPages()).map(page => [page.id, page]));
+  const links = [...new Set(targets)].map(target => `- [${escapeText(pages.get(target).data.title)}](${markdownUrl(target)})`);
+  return `# This page has moved\n\nIts content is now here:\n\n${links.join('\n')}\n`;
+}
 
 /** The whole page as Markdown. Links to other docs pages point to their Markdown versions. */
 export async function pageMarkdown({ id, body = '', data, filePath }) {

@@ -13,6 +13,7 @@ a fork. `chrome/build.mjs` writes `dist/chrome` with these changes:
   Firefox. The build puts its English errors into `errors.js` too, for the command and tools.
 - **`keep-keyboard.js`** does nothing after a close. Chrome never says which tab was current before, so a close can't be told from any other switch.
 - **`menu-keys.js`** replaces the table of keys that Firefox's menus take, so Settings shows no hint about them, and the palette shows every key.
+- **`site-icons.js`** also shows icons at web addresses. Chrome gives no others, so unlike in Firefox, showing one can ask the site for it.
 - **`compat.js`** runs before every other script, in each page and in the worker. It defines `browser` on top of
   `chrome` and fills these gaps:
 

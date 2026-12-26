@@ -73,6 +73,11 @@ async function keepKeyboard(windowId, close, reopenedId) {
     if (first - answeredAt > KEYBOARD_BUSY_MS) return;
     // The user can have gone to another window meanwhile.
     const [inFront, isExpected] = await Promise.all([ask(), reopenedId === undefined || isReopened()]);
+    if (reopenedId !== undefined) {
+      // The user can have gone to another tab since.
+      const [current] = await browser.tabs.query({windowId, active: true}).catch(() => []);
+      if (current?.id !== shownId) return;
+    }
     if (now() - began > (reopenedId === undefined ? KEYBOARD_WAIT_MS : KEYBOARD_REOPEN_MS)) return;
     if (!inFront || !isExpected || first - busyAt <= KEYBOARD_BUSY_MS || document.hasFocus()) return;
     window.open("", "_self").focus();

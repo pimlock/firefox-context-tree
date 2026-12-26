@@ -1,7 +1,7 @@
 ---
 title: Import from Sidebery
-# Hidden until people can import without developer tools (#399). To bring it back, remove `draft`, the redirect in
-# astro.config.mjs, and add the page to src/sidebar.js.
+# Hidden until people can import without developer tools (#399). To bring it back, remove `draft`, src/pages/integrations/
+# sidebery-import.astro and its line in src/moved.js, and add the page to src/sidebar.js.
 draft: true
 description: Convert a Sidebery window from a Firefox session file or bw archive into a Context Tree import payload.
 ---
@@ -43,7 +43,7 @@ import { Aside, Steps } from '@astrojs/starlight/components';
 <details>
 <summary>Custom Sidebery titles & older import files</summary>
 
-A tab's custom Sidebery title becomes its [tab name](../../guides/sidebar-and-contexts/#tab-names-notes-and-age). The page's own title is kept alongside it so Firefox's tab strip shows that title before the tab loads. If the session file has no page title — or the import file was created by an older version of the script — the tab strip shows the URL until the tab loads.
+A tab's custom Sidebery title becomes its [tab name](../../guides/names-and-notes/#tab-names). The page's own title is kept alongside it so Firefox's tab strip shows that title before the tab loads. If the session file has no page title — or the import file was created by an older version of the script — the tab strip shows the URL until the tab loads.
 
 </details>
 

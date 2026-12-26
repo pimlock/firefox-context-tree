@@ -1,71 +1,74 @@
-# FAQ & troubleshooting
+# Questions and problems
 
-> Common questions about Context Tree, and fixes for things that go wrong.
+> Answers to common questions about Context Tree, and what to do when something goes wrong.
 
-## General
+## Questions
 
-### Does Context Tree send my data anywhere?
+### Does Context Tree see what is on my pages?
 
-No. Context Tree makes no network requests. Contexts, notes, and action logs stay in your Firefox profile.
-
-The only way out is one you open yourself: programs on this computer that you pair, such as the `context-tree` command, an AI agent, or Alfred. They can read the addresses, titles, and notes of the tabs you allow. Firefox asks for your permission before the first one is paired, as *browsing activity* and *website content*. What such a program does with your tabs is up to it. For example, an AI agent usually sends them to its provider. See [what a client sees](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-453/integrations/cli-and-read-only.md#what-a-client-sees) and [how to take the permission back](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-453/integrations/cli-and-read-only.md#firefoxs-permission).
+No. It knows the titles and addresses of your tabs, not what is on them, and it sends nothing to its developer. [Privacy](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-453/help/privacy.md) says what is stored and where.
 
 ### Which Firefox versions are supported?
 
-Firefox 140 or newer on desktop. The `context-tree` command (used by the CLI and AI agents) runs on macOS and Linux, and the Alfred workflow requires macOS. Windows is not supported yet.
+Firefox 140 or newer, on Windows, macOS and Linux. It doesn't run on phones. [AI agents and the `context-tree` command](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-453/integrations/agents.md) need macOS or Linux.
 
-### Why does Firefox say "Context Tree requires Container Tabs"?
+### Can I keep Sidebery or Tree Style Tab?
 
-Context Tree displays and opens tabs in Firefox containers. While an extension with that permission is installed, Firefox keeps **Use Container Tabs** enabled and shows that notice (Firefox does not allow requesting it lazily). If you don't use containers, nothing else changes.
+Yes. You can have both installed. Firefox shows one sidebar at a time, so pick the one you want with the **Sidebars** button.
 
-### Can I use it alongside Sidebery or Tree Style Tab?
+### Can I use my contexts on another computer?
 
-Yes. Both can be installed at the same time, but Firefox shows one sidebar at a time, so pick the one you want from the **Sidebars** button.
+No. They are saved in this Firefox only. Firefox's own sync doesn't include them.
 
-### What does parking a context keep?
+### What happens to my contexts if I remove Context Tree?
 
-Parking saves a context's tabs and closes its window. It preserves URLs, order, tree links, folding, pins, containers, notes, opening times, and the active tab. It does not preserve back/forward history, scroll position, or unsaved form drafts — save drafts before parking. See [Install & quick start](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-453/getting-started/installation.md#what-a-saved-window-contains) for the full list.
+They are deleted with it. Archived ones too, and they aren't in the list: [restore](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-453/guides/contexts.md#archive) what you need from the archive first. Then open the contexts you still need, and bookmark their tabs. You can also run **Copy all tabs as Markdown** on a context to keep a list of its links.
 
-## Troubleshooting
+### Why does Firefox say that Context Tree requires Container Tabs?
 
-### The palette shortcut opens a private window or GitHub's palette
+Because it can open tabs in Firefox's [containers](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-453/guides/groups-and-containers.md#containers), Firefox turns that feature on and tells you so. If you don't use containers, you can ignore it.
 
-The command palette now opens with <kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux).
+## Problems
 
-**Why the old shortcuts changed, and how to rebind**
+### Firefox crashed or closed. Where are my tabs?
 
-Earlier versions used <kbd>Command+Shift+P</kbd> (which Firefox reserves for **New Private Window**) and <kbd>Command+Shift+K</kbd> (which conflicts with GitHub's command palette), then <kbd>Control+Shift+P</kbd> (macOS) / <kbd>Ctrl+Shift+,</kbd> (Windows/Linux). If you bound a shortcut yourself, Firefox keeps your override: open **Settings → Shortcuts → Edit in Firefox** to assign another key.
+Most likely they are all still there. Context Tree saves named windows while you work, so at most the last few seconds are missing. In a window without a name, tabs from the last moments before a crash can be missing. Text you had typed into a page can be lost.
 
-### Some tabs reopened as "Saved page" placeholders
+1. **Look at what is open.** After a crash, Firefox often opens your windows again by itself, or shows a page that offers to restore them. Accept that.
+2. **Is a window without a name missing?** Only Firefox can bring it back. Open Firefox's menu, choose **History**, then **Restore previous session**. Do this before you open a context from the list, or its tabs can land in that window, and before you close Firefox again. Is the window still missing, or is there no such item? Look under **Recently Closed Windows** in the same menu.
+3. **Is a named window missing?** Click the Context Tree button in the toolbar, or press <kbd>Control+Command+J</kbd> (macOS) / <kbd>Alt+J</kbd> (Windows/Linux). Your contexts are in the list. Pick one, and its tabs open again.
+4. **Is a tab missing in a named window?** Close it with its own × and open the context from the list: Context Tree may have saved tabs that Firefox didn't. If it is your only window, open a new one first. If you park the window instead, Context Tree asks before it drops such tabs, and **Open these tabs** brings them back.
 
-Firefox blocks extensions from opening privileged URLs such as `about:` pages and `file://` links. Context Tree still saves them and restores each one in place as a placeholder showing the original title and URL — click **Copy URL** and paste it into the address bar to open it.
+If the sidebar then says that a window is older than the saved context, nothing is lost. Before you park that window, read [what it means](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-453/guides/contexts.md#this-window-is-older-than-the-saved-context).
 
-### The CLI says Firefox is not connected (exit code 3)
+### The sidebar is gone
 
-Run `context-tree doctor` first to diagnose registration, host, and pairing issues.
+Press <kbd>Control+Command+S</kbd> (macOS) / <kbd>Alt+Shift+L</kbd> (Windows/Linux), or click **Sidebars** in Firefox's toolbar and choose **Context Tree**. Firefox opens new windows without the sidebar, also when you open a parked context.
 
-**Step-by-step connection fix**
+### A tab I closed came back
 
-1. Run `context-tree doctor` (if you used the install script and `~/.local/bin` is not on your `PATH`, run `~/.local/bin/context-tree doctor`). Follow any fix it prints.
-2. Re-run `context-tree setup` (the same way) to refresh the Firefox native-messaging registration and replace any entry left by an older version or the old Python bridge.
-3. In Firefox, turn on **Let tools on this computer use Context Tree** in **Context Tree Settings → Tools and agents** (the command palette has **Connect tools**). If it is already on, reload the extension.
+You closed the window with its own ×, or quit Firefox, after you had closed the tab. Tabs that were there when you named or last parked the context come back then. To keep only the tabs that are open, [park it](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-453/guides/contexts.md#what-is-saved-on-its-own).
 
-### The CLI says it is not paired or not allowed (exit code 5)
+### A tab came back as “Saved page”
 
-The client has no token, its pairing is still pending, or it was revoked. Run `context-tree pair` (or `context-tree pair NAME`) and approve the code in [**Settings → Tools and agents**](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-453/reference/settings.md#what-each-tool-can-do). If the client can read but not modify tabs, pair again with `--write` or set **Changes to tabs** to **Ask first** in Settings.
+Firefox doesn't let add-ons open some pages, such as its own settings or files on your computer. Click **Copy URL** on that page and paste it into the address bar.
 
-### A tool says Firefox does not allow Context Tree to share tabs
+### The sidebar says that this window is older
 
-Firefox does not have your permission, because you have not given it yet or have taken it back. Open **Context Tree Settings → Tools and agents**, click **Allow in Firefox…**, and choose **Allow**. Your tools are still paired. See [Firefox's permission](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-453/integrations/cli-and-read-only.md#firefoxs-permission).
+Firefox brought back an old window of a context that you have used elsewhere since. [Read what that means](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-453/guides/contexts.md#this-window-is-older-than-the-saved-context) before you park or rename it.
 
-### My agent's batch was rejected
+### A keyboard shortcut does something else
 
-Firefox stops a batch if any tab it touches changed after the agent proposed it (for example, if you closed or moved one). Ask the agent to read the tabs again and propose a fresh batch. Changes to untouched tabs in the same context do not affect the batch.
+Another add-on, a website or Firefox itself can use the same key. Open [**Settings → Shortcuts**](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-453/reference/settings.md#shortcuts), which names some of these cases, and click **Edit in Firefox** to choose another key.
 
-**Upgrading from the old Python bridge**
+**The palette's key opens a private window, or GitHub's palette**
 
-The `context-tree` command replaces the old Python bridge. Install `context-tree`, run `context-tree setup` (which removes the old bridge's files from `~/.context-tree`), and pair each tool again. Then revoke the old grant under **Settings → Tools and agents → Read-only access**.
+The palette now opens with <kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux). On a Mac, earlier versions used <kbd>Command+Shift+P</kbd>, which opens a private window in Firefox, then <kbd>Command+Shift+K</kbd>, which GitHub uses, and then <kbd>Control+Shift+P</kbd>. If you had set one of these yourself, Firefox keeps it until you change it.
 
-### Something else?
+### A tool can't connect or gets an error
 
-[Open an issue on GitHub](https://github.com/pimlock/firefox-context-tree/issues).
+See [When it does not work](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-453/integrations/cli-and-read-only.md#when-it-does-not-work) for the `context-tree` command, and [A request was rejected](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-453/integrations/actions.md#a-request-was-rejected).
+
+### Something else is wrong
+
+[Tell us on GitHub](https://github.com/pimlock/firefox-context-tree/issues). You need a free account there. Say what you did, what you expected and what happened, and which Firefox version you have. Leave out private titles and addresses.

@@ -116,7 +116,7 @@ A request has up to **100 operations**. Each has a `type`:
 - **`note`** replaces the whole note, up to 10,000 characters. `""` removes it. Without `tabId`, and with `archive`, it is the note of the context.
 - **`reparent`** puts a tab under another one, and Firefox's tab bar follows. `parentId: null` puts it at the top level. A pinned tab can only go under a pinned one, and a tab and its parent must be in the same tab group. Otherwise it fails with `invalid_params`, and the message says why.
 - **`includeDescendants`** takes the child tabs along. It is `false` unless you set it. When a parent closes or leaves without them, they move up to the nearest tab above that stays.
-- **`archive`** saves a context, closes its window, and puts it in the [archive](https://pimlock.github.io/firefox-context-tree/guides/contexts.md#archive). Tools can't see it or bring it back after that, so it must be the last operation on its context.
+- **`archive`** saves a context, closes its window, and puts it in the [archive](https://pimlock.github.io/firefox-context-tree/guides/contexts.md#archive). Tools can't see it or bring it back after that, so it must be the last operation on its context. If the window lacks saved tabs that you didn't close, only you can decide to lose them: the request is refused with `conflict`, and nothing in it runs.
 - Changing a parked context needs **Parked contexts too**. Changing notes needs **Tab notes**.
 
 **Parked contexts, and contexts that become empty**

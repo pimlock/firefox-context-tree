@@ -80,7 +80,7 @@
 </tr>
 <tr>
 <td><code dir="auto">context.bind</code></td>
-<td><code dir="auto">windowId</code>, <code dir="auto">name</code></td>
+<td><code dir="auto">windowId</code>, <code dir="auto">name</code>. In a window that is older than its context, it changes only the name</td>
 </tr>
 <tr>
 <td><code dir="auto">context.create</code></td>
@@ -91,8 +91,12 @@
 <td><code dir="auto">contextId</code>, <code dir="auto">name</code> — renames an open or saved context without changing its tabs</td>
 </tr>
 <tr>
-<td><code dir="auto">context.save</code>, <code dir="auto">tree.get</code></td>
+<td><code dir="auto">tree.get</code></td>
 <td><code dir="auto">windowId</code></td>
+</tr>
+<tr>
+<td><code dir="auto">context.save</code></td>
+<td><code dir="auto">windowId</code>, optional <code dir="auto">drops</code> (see <code dir="auto">context.park</code>)</td>
 </tr>
 <tr>
 <td><code dir="auto">context.delete</code></td>
@@ -100,7 +104,11 @@
 </tr>
 <tr>
 <td><code dir="auto">context.park</code></td>
-<td><code dir="auto">windowId</code>, optional <code dir="auto">name</code></td>
+<td><code dir="auto">windowId</code>, optional <code dir="auto">name</code>, optional <code dir="auto">drops</code>: IDs of saved tabs that may go. If others that the user didn’t close would go, nothing happens and it fails with <code dir="auto">savedTabsNotOpen</code>. <code dir="auto">context.list</code> lists them all as <code dir="auto">drops</code></td>
+</tr>
+<tr>
+<td><code dir="auto">context.open-missing</code></td>
+<td><code dir="auto">windowId</code>. Opens those tabs in the window</td>
 </tr>
 <tr>
 <td><code dir="auto">context.open</code></td>
@@ -108,7 +116,7 @@
 </tr>
 <tr>
 <td><code dir="auto">context.switch</code></td>
-<td>Destination <code dir="auto">contextId</code>, optional source <code dir="auto">windowId</code> (defaults to last focused window)</td>
+<td>Destination <code dir="auto">contextId</code>, optional source <code dir="auto">windowId</code> (defaults to last focused window), optional <code dir="auto">drops</code></td>
 </tr>
 <tr>
 <td><code dir="auto">palette.tabs</code></td>

@@ -223,7 +223,7 @@ You don't have to save anything. While a context is open, Context Tree saves its
 There is one difference between the two ways to put a context away:
 
 - **Park context** saves the tabs that are open, and no others.
-- **Closing the window** also keeps some tabs you had closed: those that were there when you named the context, renamed it with the pencil, or last parked it, and those you moved there with Context Tree. They come back when you open it. This way a tab that you closed by mistake isn't lost.
+- **Closing the window** also keeps some tabs you had closed: those that were there when you named the context or last parked it, and those you moved there with Context Tree. They come back when you open it. This way a tab that you closed by mistake isn't lost.
 
 So if you cleaned up and want it to stay that way, park.
 
@@ -233,7 +233,7 @@ Context Tree doesn't save unnamed windows, and it doesn't work in private window
 
 Usually about half a second after it, and within 5 seconds while changes go on. A new page title alone, or which tab is selected, can take 15 seconds. If Firefox crashes, the last seconds can be missing.
 
-A tab that you opened and closed again since you last named, renamed or parked the context leaves it for good. The same goes for an empty tab.
+A tab that you opened and closed again since you named or last parked the context leaves it for good. The same goes for an empty tab.
 
 **A context without tabs**
 
@@ -247,11 +247,17 @@ Firefox can bring back an old window of a context, for example with **Reopen Clo
 
 While you only use the old window, the saved tabs stay as they are. New tabs in it are added to the context, but not the pages you open in its other tabs, or their order.
 
-> **Caution**
->
-> Don't rename this window with the pencil, park it, archive it or switch away from it, unless you want to keep this window instead. Each of these replaces the saved tabs with the tabs in this window, and newer ones are lost.
-
 To go on with the saved tabs, close this window with its own × and open the context from the list.
+
+To keep this window instead, park it. This replaces the saved tabs with the tabs in this window, with the pages they show here.
+
+### “… saved tabs aren't open in this window”
+
+This question comes when **Park context**, **Switch** or **Archive context…** would remove saved tabs that you didn't close: in an older window, or when Firefox didn't bring back every tab after a crash. It names them, also with **Ask before parking a context** turned off.
+
+- **Open these tabs** brings them back into this window, and nothing is parked.
+- **Cancel** changes nothing.
+- **Park context** removes them from the context. You can't undo this.
 
 ## What a parked context keeps
 
@@ -620,7 +626,7 @@ What happens when you open, move and [park](https://pimlock.github.io/firefox-co
 | Setting | What it does | Default | Palette command |
 | --- | --- | --- | --- |
 | **Open new tabs** | Where Firefox's new tab button and shortcut place a tab: **At the end of the window**, **As a child of the current tab**, or **Below the current tab**. | At the end of the window | **Choose where new tabs open…** |
-| **Ask before parking a context** | Asks you to confirm before parking closes the window. When off, unsaved text is lost without a reminder, except in pages that warn you themselves. | On | **Don’t ask before parking** / **Ask before parking** |
+| **Ask before parking a context** | Asks you to confirm before parking closes the window. When off, unsaved text is lost without a reminder, except in pages that warn you themselves. Context Tree still asks when parking would remove saved tabs that you didn't close. | On | **Don’t ask before parking** / **Ask before parking** |
 | **Switch to the destination after moving tabs** | Brings the other window to the front when you move tabs there. When off, you stay where you are. | Off | **Switch to the destination after moving tabs** / **Don’t switch to the destination after moving tabs** |
 
 ## Search
@@ -855,9 +861,9 @@ Most likely they are all still there. Context Tree saves named windows while you
 1. **Look at what is open.** After a crash, Firefox often opens your windows again by itself, or shows a page that offers to restore them. Accept that.
 2. **Is a window without a name missing?** Only Firefox can bring it back. Open Firefox's menu, choose **History**, then **Restore previous session**. Do this before you open a context from the list, or its tabs can land in that window, and before you close Firefox again. Is the window still missing, or is there no such item? Look under **Recently Closed Windows** in the same menu.
 3. **Is a named window missing?** Click the Context Tree button in the toolbar, or press <kbd>Control+Command+J</kbd> (macOS) / <kbd>Alt+J</kbd> (Windows/Linux). Your contexts are in the list. Pick one, and its tabs open again.
-4. **Is a tab missing in a named window?** Don't park or rename the window. Close it with its own × and open the context from the list: Context Tree may have saved tabs that Firefox didn't. If it is your only window, open a new one first.
+4. **Is a tab missing in a named window?** Close it with its own × and open the context from the list: Context Tree may have saved tabs that Firefox didn't. If it is your only window, open a new one first. If you park the window instead, Context Tree asks before it drops such tabs, and **Open these tabs** brings them back.
 
-If the sidebar then says that a window is older than the saved context, nothing is lost. Before you park or rename that window, read [what it means](https://pimlock.github.io/firefox-context-tree/guides/contexts.md#this-window-is-older-than-the-saved-context).
+If the sidebar then says that a window is older than the saved context, nothing is lost. Before you park that window, read [what it means](https://pimlock.github.io/firefox-context-tree/guides/contexts.md#this-window-is-older-than-the-saved-context).
 
 ### The sidebar is gone
 
@@ -1393,7 +1399,7 @@ A request has up to **100 operations**. Each has a `type`:
 - **`note`** replaces the whole note, up to 10,000 characters. `""` removes it. Without `tabId`, and with `archive`, it is the note of the context.
 - **`reparent`** puts a tab under another one, and Firefox's tab bar follows. `parentId: null` puts it at the top level. A pinned tab can only go under a pinned one, and a tab and its parent must be in the same tab group. Otherwise it fails with `invalid_params`, and the message says why.
 - **`includeDescendants`** takes the child tabs along. It is `false` unless you set it. When a parent closes or leaves without them, they move up to the nearest tab above that stays.
-- **`archive`** saves a context, closes its window, and puts it in the [archive](https://pimlock.github.io/firefox-context-tree/guides/contexts.md#archive). Tools can't see it or bring it back after that, so it must be the last operation on its context.
+- **`archive`** saves a context, closes its window, and puts it in the [archive](https://pimlock.github.io/firefox-context-tree/guides/contexts.md#archive). Tools can't see it or bring it back after that, so it must be the last operation on its context. If the window lacks saved tabs that you didn't close, only you can decide to lose them: the request is refused with `conflict`, and nothing in it runs.
 - Changing a parked context needs **Parked contexts too**. Changing notes needs **Tab notes**.
 
 **Parked contexts, and contexts that become empty**
@@ -1627,7 +1633,7 @@ An error has `code`, `message`, `retryable`, and sometimes `details`. `retryable
 | `unauthorized` | The token is missing, unknown, revoked, or its pairing is still pending |
 | `forbidden` | The client is paired but its scopes do not allow this (for example notes, parked contexts, or writes), or Firefox's permission to share tabs with tools is missing |
 | `not_found` | No such context, tab, or action for this client |
-| `conflict` | Another request is in the way, such as this client's pending batch or too many pairing requests |
+| `conflict` | Another request is in the way, such as this client's pending batch or too many pairing requests, or only the user can decide, as when archiving would remove saved tabs that the user didn't close |
 | `stale_snapshot` | Tabs a batch touches changed since it was submitted. `details.contexts` lists the changed contexts and their new revisions. |
 | `unavailable` | Firefox, the extension, or the host is not connected, or the request timed out |
 | `internal` | Something failed inside the host or the extension |
@@ -1649,14 +1655,16 @@ These methods are available only to Context Tree's own Firefox pages (sidebar, p
 | `window.list`, `context.list` | None |
 | `context.get` | `contextId` |
 | `context.import` | `name`, `tabs`, optional `containers` and `createContainers`. A tab with a `label` can carry its page's own title in `pageTitle` |
-| `context.bind` | `windowId`, `name` |
+| `context.bind` | `windowId`, `name`. In a window that is older than its context, it changes only the name |
 | `context.create` | `name` — opens a new focused window saved as a context with that name |
 | `context.rename` | `contextId`, `name` — renames an open or saved context without changing its tabs |
-| `context.save`, `tree.get` | `windowId` |
+| `tree.get` | `windowId` |
+| `context.save` | `windowId`, optional `drops` (see `context.park`) |
 | `context.delete` | `contextId`, `expectedTabs` (saved tab count; context must be closed) |
-| `context.park` | `windowId`, optional `name` |
+| `context.park` | `windowId`, optional `name`, optional `drops`: IDs of saved tabs that may go. If others that the user didn't close would go, nothing happens and it fails with `savedTabsNotOpen`. `context.list` lists them all as `drops` |
+| `context.open-missing` | `windowId`. Opens those tabs in the window |
 | `context.open` | `contextId` |
-| `context.switch` | Destination `contextId`, optional source `windowId` (defaults to last focused window) |
+| `context.switch` | Destination `contextId`, optional source `windowId` (defaults to last focused window), optional `drops` |
 | `palette.tabs` | `windowId`, optional `all`, `recent`, `includeNotes`, `includeUnnamed` |
 | `tab.closed.list` | None |
 | `tab.closed.restore` | `sessionId` from `tab.closed.list`, or `latest: true` and `windowId` for the last tab closed in that window |

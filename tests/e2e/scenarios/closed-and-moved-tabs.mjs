@@ -314,13 +314,21 @@ export default async function closedAndMovedTabs(ctx) {
           }
           await ctx.settle(wait);
           const [blank] = await call("tree.get", {windowId});
-          if (use === "pin") await call("tab.pin", {windowId, tabId: blank.id, pinned: true});
-          else await call("tab.fold", {windowId, tabId: blank.id, folded: true});
+          const change = {
+            pin: () => call("tab.pin", {windowId, tabId: blank.id, pinned: true}),
+            fold: () => call("tab.fold", {windowId, tabId: blank.id, folded: true}),
+          };
+          await change[use]();
           await ctx.settle(8000);
+          const [saved] = (await call("context.get", {contextId: id})).tabs;
+          if (!(use === "pin" ? saved?.pinned : saved?.folded)) lost.push(name);
+          // The other change comes later, and the tab is still blank.
+          await change[use === "pin" ? "fold" : "pin"]();
+          await ctx.settle(5000);
           await page.evaluate(win => browser.windows.remove(win), windowId);
           await ctx.settle(300);
           const {tabs} = await call("context.get", {contextId: id});
-          if (tabs.length !== 1 || !(use === "pin" ? tabs[0].pinned : tabs[0].folded)) lost.push(name);
+          if (tabs.length !== 1 || !tabs[0].pinned || !tabs[0].folded) lost.push(`${name}, both`);
         }
       }
     }

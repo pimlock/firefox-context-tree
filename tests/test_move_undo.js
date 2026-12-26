@@ -2073,6 +2073,49 @@ test("a homepage of the user's own is saved and stays in a new context (#412)", 
   }
 });
 
+test("a tab that is still closing does not stop the parking, but a change during the save does (#434)", async () => {
+  const change = {
+    nothing: () => {},
+    "a tab opens": (h, windowId) => h.firefox.browser.tabs.create({windowId, url: "https://example.com/new"}),
+    "a tab closes": (h, windowId) => h.firefox.closeAnimated([h.firefox.windowTabs(windowId).at(-1).id]),
+    "a page changes": (h, windowId) => {
+      h.firefox.tabs.get(h.firefox.windowTabs(windowId).at(-1).id).url = "https://example.com/other";
+    },
+    "a tab is pinned": (h, windowId) =>
+      h.firefox.browser.tabs.update(h.firefox.windowTabs(windowId).at(-1).id, {pinned: true}),
+    "tabs change places": (h, windowId) =>
+      h.firefox.browser.tabs.move(h.firefox.windowTabs(windowId).at(-1).id, {windowId, index: 0}),
+  };
+  for (const [what, make] of Object.entries(change)) {
+    for (const closing of [[], ["b"], ["a", "c"]]) {
+      const tabs = ["now", "a", "b", "c", "d", "e"].map(id => tab(id, null, {active: id === "now"}));
+      const h = setup({contexts: {work: {id: "work", name: "Work", tabs}}, live: ["work"]});
+      const windowId = windowOf(h, "work");
+      const natives = h.firefox.windowTabs(windowId).filter(item => closing.includes(item.metadata.id));
+      if (natives.length) await h.firefox.closeAnimated(natives.map(item => item.id));
+      const {set} = h.firefox.browser.storage.local;
+      let isSaved = false;
+      h.firefox.browser.storage.local.set = async values => {
+        await set(values);
+        if (isSaved || !values["contexts.v1"]) return;
+        isSaved = true;
+        await make(h, windowId);
+      };
+      const reply = await h.request("context.park", {windowId});
+      const label = `${what}, ${closing} closing`;
+      assert.equal(reply.ok, what === "nothing", `${label}: ${reply.error}`);
+      if (reply.ok) assert.equal(h.firefox.windows.has(windowId), false, label);
+      else assert.equal(reply.code, "tabsChangedWhileSaving", label);
+      const kept = h.firefox.storage["contexts.v1"].work.tabs.map(({id}) => id);
+      assert.deepEqual(
+        kept,
+        tabs.map(({id}) => id).filter(id => !closing.includes(id)),
+        label,
+      );
+    }
+  }
+});
+
 test("a failed context.create removes its window and saves nothing", async () => {
   const h = setup({
     contexts: {work: {id: "work", name: "Work", tabs: [tab("w", null, {active: true})]}},

@@ -855,7 +855,8 @@ test("an emptied window closes also when Firefox puts a new tab in it instead (#
           Object.assign(h.firefox.tabs.get(made.id), {status: "complete", ...now});
         }, 20);
       }
-      return remove(ids);
+      await remove(ids);
+      h.firefox.finishClosing();
     };
     const {result} = await h.approve(batch);
     assert.equal(result.state, "succeeded", JSON.stringify(result.error));

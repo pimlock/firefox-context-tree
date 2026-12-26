@@ -509,14 +509,45 @@ test("an auto-save saves the blank tab of an empty context once the user pins or
         await h.request(method, {windowId, tabId: blank.id, ...params});
         await pass(h, 8000);
         assert.deepEqual(ids(h, id), [blank.id], what);
-        // A second change is saved too.
+        // Later changes are saved too, also those that leave the tab blank.
+        const [other] = Object.keys(actions).filter(name => name !== method);
+        await h.request(other, {windowId, tabId: blank.id, ...actions[other]});
+        await pass(h, 8000);
+        const fields = () => stored(h, id).tabs.map(({note, pinned, folded}) => [note, pinned, folded]);
+        assert.deepEqual(fields(), [["", true, true]], what);
         await h.request("tab.note.set", {windowId, tabId: blank.id, note: "Later"});
         await pass(h, 8000);
-        const [saved] = stored(h, id).tabs;
-        assert.deepEqual([saved.note, saved.pinned, saved.folded], ["Later", !!params.pinned, !!params.folded], what);
+        assert.deepEqual(fields(), [["Later", true, true]], what);
       }
     }
   }
+});
+
+test("an auto-save does not look at a window that returns to its saved tabs (#432)", async () => {
+  const h = await settled(setup({reopenedPagesLoad: true}));
+  const older = windowOf(h);
+  await closeWindow(h, older);
+  await pass(h, 20000);
+  await h.firefox.browser.sessions.restore(`closed-window-${older}`);
+  await h.idle();
+  const windowId = windowOf(h);
+  // As while its pages load.
+  h.run(`waitForWindow(${windowId}, "work", true)`);
+  assert.ok(stored(h).tabs.length > 1);
+  let reads = 0;
+  for (const [area, name] of [
+    [h.firefox.browser.storage.local, "get"],
+    [h.firefox.browser.tabs, "query"],
+    [h.firefox.browser.windows, "getAll"],
+  ]) {
+    const read = area[name];
+    area[name] = (...args) => {
+      reads++;
+      return read(...args);
+    };
+  }
+  await h.run(`saveOpenContexts([${windowId}])`);
+  assert.ok(reads <= 2, `${reads} reads`);
 });
 
 test("an empty tab that was opened and closed does not stay saved", async () => {
@@ -1990,6 +2021,8 @@ async function restart(h, stopAfter = Infinity) {
 function sessionFile({firefox}) {
   const {windows, tabs} = structuredClone({windows: firefox.windows, tabs: firefox.tabs});
   return () => {
+    // After a crash, no tab is still closing.
+    firefox.finishClosing();
     for (const [id, win] of windows) if (firefox.windows.has(id)) firefox.windows.set(id, structuredClone(win));
     const isOld = item => windows.has(item.windowId) && firefox.windows.has(item.windowId);
     for (const [id, item] of [...firefox.tabs]) if (isOld(item)) firefox.tabs.delete(id);

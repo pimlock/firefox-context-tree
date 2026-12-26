@@ -147,9 +147,10 @@ async function saveOpenContexts(windowIds) {
   let empty = false;
   for (const {windowId, contextId} of bound) {
     if (!Object.hasOwn(items, contextId)) continue;
-    // A window that returns, or one of an empty context, whose blank tab the user can have pinned or folded since.
     if (returningWindows.has(windowId) || !items[contextId].tabs.length) {
-      empty = true;
+      // In an empty context, the user can have pinned or folded the blank tab since, and nothing else saves that. A window
+      // that returns to its pages is looked at when they load, which takes too many reads to do it with every auto-save.
+      if (items[contextId].tabs.every(isBlankTab)) empty = true;
       continue;
     }
     if (!newWindows.has(windowId)) {

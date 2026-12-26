@@ -582,7 +582,8 @@ async function capture(context, windowId, {isAuto = false} = {}) {
 }
 
 async function closeCapturedWindow(windowId, original, {name}) {
-  const current = await browser.tabs.query({windowId});
+  // Firefox still lists a tab that was already closing when the tabs were saved.
+  const current = (await browser.tabs.query({windowId})).filter(tab => !removedTabIds.has(tab.id));
   const same =
     current.length === original.length &&
     current.every(
@@ -817,6 +818,7 @@ function indexAfterBranch(tree, node, position = "after") {
 async function duplicateTabs({windowId, tabIds}) {
   const targets = await liveTabTargets(windowId, tabIds);
   for (const [position, source] of targets.entries()) {
+    await closedTabsLeft(windowId);
     // Firefox keeps the copy in the source's group, and does not pin it.
     const tree = await windowTree(windowId);
     const copy = await browser.tabs.duplicate(source.tabId, {
@@ -1510,6 +1512,7 @@ async function dispatch({v, method, params = {}} = {}) {
       return {windowId: await reopenContext(context, await openWindows())};
     }
     case "tab.open": {
+      await closedTabsLeft(params.windowId);
       const tree = await windowTree(params.windowId);
       invariant(canReopen(params.url), "unsupportedUrl");
       const previous = tree.find(node => node.id === params.afterId);

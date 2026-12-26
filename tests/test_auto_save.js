@@ -2800,6 +2800,8 @@ async function randomWork(seed, steps = 25) {
       await pass(h, 700);
     }
     for (const {metadata} of h.firefox.tabs.values()) closedByHand.delete(metadata?.id);
+    // The background stopped in the moment of the close, before it could note it.
+    if (choice === 10 && control?.isStopped) closedByHand.delete(id);
     if (isOpen() && isSure && !control?.isStopped) {
       const [{drops}] = await ask(h, "context.list", {windowId: current});
       const isCurrent = h.run(`savedWindows.get(${current})?.isCurrent`);

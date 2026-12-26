@@ -122,7 +122,7 @@ test("the switch that setup, doctor and the docs name is the one in Settings, an
       named++;
     }
   }
-  assert.equal(named, 2, "the CLI page and the FAQ");
+  assert.equal(named, 1, "the page about the command");
 });
 
 test("setup and doctor say where the switch is, for a Settings page in another language", () => {

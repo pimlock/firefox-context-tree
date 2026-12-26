@@ -197,6 +197,11 @@ footer .icon { flex: none; display: grid; place-items: center; width: 26px; heig
 dialog { max-width: 420px; border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--fg); }
 dialog h2 { margin: 0 0 8px; font-size: 15px; overflow-wrap: anywhere; }
 dialog form { display: flex; justify-content: flex-end; gap: 8px; }
+/* The saved tabs that go when an older window is parked. */
+.park-loss { margin: 6px 0; overflow-wrap: anywhere; }
+.park-loss p { margin: 0; }
+.park-loss ul { margin: 6px 0; padding: 0; list-style: none; }
+.park-loss li { overflow: hidden; padding: 2px 8px; border-inline-start: 2px solid var(--line); text-overflow: ellipsis; white-space: nowrap; }
 
 @media (prefers-contrast: more) {
   :root {

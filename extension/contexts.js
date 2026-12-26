@@ -300,7 +300,46 @@ function action(label, iconName, detail, run, extra = {}) {
 
 // ---------- Contexts ----------
 function openContext(context, replace = false) {
-  return finish(() => call(replace ? "context.switch" : "context.open", {contextId: context.id}));
+  if (!replace) return finish(() => call("context.open", {contextId: context.id}));
+  return parkThrough(currentContext(), t("paletteSwitch"), "context.switch", {contextId: context.id});
+}
+
+// Runs a command that parks the window of `parked` on its way. It asks first when saved tabs would be lost.
+function parkThrough(parked, label, method, params) {
+  const lost = parked.drops ?? [];
+  const run = async () => {
+    let isStale = false;
+    await finish(() =>
+      call(method, {...params, ...parkLossParams(lost)}).catch(error => {
+        isStale = error.code === "savedTabsNotOpen";
+        throw error;
+      }),
+    );
+    const known = isStale && (await refreshParked(parked));
+    if (known) parkThrough(known, label, method, params);
+  };
+  if (!lost.length) return run();
+  const dialog = $("park-dialog");
+  showNamed($("park-title"), t("paletteParkTitle", "{0}"), parked.name);
+  showParkLoss($("park-loss"), lost);
+  $("park-description").hidden = true;
+  const confirm = $("park-confirm");
+  confirm.value = "park";
+  confirm.textContent = label;
+  const focused = document.activeElement;
+  dialog.returnValue = "";
+  dialog.onclose = () => {
+    focused?.focus?.();
+    if (dialog.returnValue === confirm.value) return run();
+  };
+  dialog.showModal();
+}
+
+// The context as it is now, after the background found more saved tabs to lose than this page knew. Null if it finds none.
+async function refreshParked({id}) {
+  contexts = await call("context.list").catch(() => contexts);
+  const context = contexts.find(item => item.id === id);
+  return context?.drops?.length ? context : null;
 }
 
 function contextItem(context) {
@@ -433,12 +472,16 @@ function contextActions(context) {
 function confirmContextClose(context) {
   if (busy) return;
   const deleting = context.windowId === null;
-  if (!deleting && !askBeforeParking) return closeContext(context, false);
+  const lost = deleting ? [] : (context.drops ?? []);
+  const explains = deleting || askBeforeParking;
+  if (!explains && !lost.length) return closeContext(context, false);
   const dialog = $("park-dialog");
   showNamed($("park-title"), deleting ? t("paletteDeleteTitle", "{0}") : t("paletteParkTitle", "{0}"), context.name);
   $("park-description").textContent = deleting
     ? tp("paletteDeleteDescription", context.tabs)
     : t("paletteParkDescription");
+  $("park-description").hidden = !explains;
+  showParkLoss($("park-loss"), lost);
   const confirm = $("park-confirm");
   confirm.value = deleting ? "delete" : "park";
   confirm.textContent = deleting ? t("paletteDeletePermanently") : t("parkContext");
@@ -455,6 +498,7 @@ function confirmContextClose(context) {
 
 async function closeContext(context, deleting) {
   busy = true;
+  let isStale = false;
   try {
     if (deleting) {
       await call("context.delete", {contextId: context.id, expectedTabs: context.tabs});
@@ -465,9 +509,11 @@ async function closeContext(context, deleting) {
       const result = await call("context.park", {
         windowId: context.windowId,
         ...(context.id ? {contextId: context.id} : {name: context.name}),
+        ...parkLossParams(context.drops ?? []),
       });
       if (result.saved) {
         context.windowId = null;
+        context.drops = [];
         context.tabs = result.tabs;
         // An untouched empty context stays empty: its blank tab was not saved.
         if (!result.tabs) tabs = tabs.filter(tab => tab.contextId !== context.id);
@@ -480,10 +526,16 @@ async function closeContext(context, deleting) {
   } catch (error) {
     status.textContent = error.message;
     if (!deleting && error.code === "windowNotClosed") parkWhenClosed(context);
+    isStale = error.code === "savedTabsNotOpen";
   } finally {
     busy = false;
     search.focus();
   }
+  const known = isStale && (await refreshParked(context));
+  if (!known) return;
+  status.textContent = "";
+  render({keepActive: true});
+  confirmContextClose(known);
 }
 
 // The window can still close when the user answers its page's leave prompt. The context was saved, so it is parked.
@@ -1456,7 +1508,7 @@ function commitNote(text) {
   }
   if (step.context) {
     const {context, archive} = step;
-    if (archive) finish(() => call("context.archive", {contextId: context.id, note: text}));
+    if (archive) parkThrough(context, t("archiveConfirm"), "context.archive", {contextId: context.id, note: text});
     else finish(() => call("context.note.set", {contextId: context.id, note: text}));
     return;
   }

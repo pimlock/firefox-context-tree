@@ -1355,6 +1355,90 @@ test("a window that comes back after an update from a version without window nam
   }
 });
 
+// A context whose newest saved tab was opened in a window that is gone, and the older window without it.
+async function olderWithout({live = ["work", "home"]} = {}) {
+  const contexts = {
+    work: {id: "work", name: "Work", note: "Plan", tabs: tree()},
+    home: {id: "home", name: "Home", tabs: [tab("h", null, {active: true})]},
+  };
+  const h = await settled(setup({contexts, live}));
+  parkedWindowsReopen(h);
+  const first = windowOf(h);
+  await ask(h, "context.park", {windowId: first});
+  const {windowId: newer} = await ask(h, "context.open", {contextId: "work"});
+  await pass(h, 700);
+  await open(h, page("later"), {windowId: newer, title: "Later"});
+  await open(h, "about:blank", {windowId: newer, title: "New Tab"});
+  await pass(h, 700);
+  await closeWindow(h, newer);
+  h.firefox.events.windows.onRemoved.fire(newer);
+  const older = await reopenWindow(h, first);
+  return {h, older, later: stored(h).tabs.find(node => node.url === page("later")).id};
+}
+const PARKINGS = {
+  "context.park": older => ({windowId: older}),
+  "context.switch": older => ({windowId: older, contextId: "home"}),
+  "context.archive": () => ({contextId: "work", note: "Done"}),
+};
+for (const [method, params] of Object.entries(PARKINGS)) {
+  test(`${method} of an older window asks before saved tabs that it doesn't have are lost (#423)`, async () => {
+    // Before an auto-save has looked at the window, and after one.
+    for (const wait of [0, 700]) {
+      const {h, older, later} = await olderWithout();
+      await pass(h, wait);
+      const {drops} = (await ask(h, "context.list", {windowId: older})).find(context => context.id === "work");
+      assert.deepEqual(drops, [{id: later, title: "Later"}], "the blank tab is no loss");
+      const before = structuredClone(h.firefox.storage["contexts.v1"]);
+      const windows = h.firefox.windows.size;
+      for (const agreed of [undefined, [], ["b"]]) {
+        const reply = await h.request(method, {...params(older), ...(agreed && {drops: agreed})});
+        assert.equal(reply.code, "savedTabsNotOpen");
+        assert.deepEqual(reply.params, ["1"]);
+      }
+      assert.deepEqual(h.firefox.storage["contexts.v1"], before, "nothing changed");
+      assert.equal(h.firefox.windows.size, windows);
+      assert.ok(h.firefox.windows.has(older));
+      // And the window is still an older one.
+      await update(h, native(h, "b").id, {url: page("old page"), title: "Old page"});
+      await pass(h, 20000);
+      assert.equal(nodeOf(h, "b").url, page("b"));
+
+      await ask(h, method, {...params(older), drops: [later]});
+      assert.equal(h.firefox.windows.has(older), false);
+      const saved = method === "context.archive" ? h.firefox.storage["archivedContexts.v1"].work : stored(h);
+      assert.deepEqual(
+        saved.tabs.map(node => node.id),
+        ["root", "a", "a1", "b", "other"],
+      );
+    }
+  });
+}
+
+test("parking asks nothing when no saved tab would be lost, or in the context's current window (#423)", async () => {
+  const listed = async (h, windowId) => (await ask(h, "context.list", {windowId})).find(({id}) => id === "work").drops;
+  // The user closed saved tabs in the current window.
+  const h = await settled(setup());
+  const windowId = windowOf(h);
+  await h.firefox.browser.tabs.remove(native(h, "other").id);
+  await pass(h, 700);
+  assert.ok(ids(h).includes("other"));
+  assert.deepEqual(await listed(h, windowId), []);
+  await ask(h, "context.park", {windowId});
+  assert.ok(!ids(h).includes("other"));
+
+  // An older window that has every saved tab, and one of its own.
+  const both = await settled(setup());
+  parkedWindowsReopen(both);
+  const first = windowOf(both);
+  await ask(both, "context.park", {windowId: first});
+  await ask(both, "tab.note.set", {contextId: "work", tabId: "b", note: "Honey"});
+  const older = await reopenWindow(both, first);
+  await open(both, page("own"), {windowId: older});
+  await pass(both, 700);
+  assert.deepEqual(await listed(both, older), []);
+  await ask(both, "context.park", {windowId: older});
+});
+
 test("a tab stays saved when its copy moves out of an older window (#403)", async () => {
   const contexts = {
     work: {id: "work", name: "Work", tabs: tree()},
@@ -1977,7 +2061,7 @@ async function randomUpdate(seed, count = {}) {
       closed.push(windowId);
       savesAtClose.set(windowId, ++saves);
       for (const other of own()) if (other !== windowId) stale.add(other);
-      await ask(h, "context.park", {windowId});
+      await ask(h, "context.park", {windowId, drops: ids(h)});
     } else if (choice === 10 && !windowId) {
       log.push(`opens as ${await openOld(h)}`);
     } else if (choice === 11 && closed.length) {
@@ -2513,7 +2597,7 @@ async function randomWork(seed, steps = 25) {
         const wasSure = isSure;
         const previous = current;
         [current, isSure] = [windowId, true];
-        const parking = h.request("context.park", {windowId});
+        const parking = h.request("context.park", {windowId, drops: last.map(node => node.id)});
         await Promise.race([parking, control?.stopped ?? parking]);
         explicit = false;
         last = recordOf(h);

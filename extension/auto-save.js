@@ -285,6 +285,27 @@ async function isOlderWindow(windowId, context) {
   return window.savedAt !== context.savedAt || !names.includes(window.name) || Boolean(currentWindow(context.id));
 }
 
+// The saved tabs that parking the window would take out of its context: those that aren't open in it, when it isn't the
+// context's current window. The current one is as the user left it, so its closed tabs are meant to go. An empty tab is no
+// loss. Reads and changes nothing. Before a save has looked at the window, this can miss that it isn't the current one.
+async function tabsParkingDrops(windowId, context) {
+  if (!context?.tabs?.length || returningWindows.has(windowId)) return [];
+  const known = savedWindows.get(windowId);
+  const isKnown = known?.contextId === context.id;
+  if (isKnown ? known.isCurrent : !(await isOlderWindow(windowId, context))) return [];
+  const tabs = (await browser.tabs.query({windowId})).filter(tab => !removedTabIds.has(tab.id));
+  const here = new Set((await readTabNodes(tabs)).map(node => node?.id));
+  return context.tabs.filter(node => !here.has(node.id) && !isEmptyTab(node));
+}
+
+// Throws unless the user agreed to lose each of those tabs: `agreed` holds the stable IDs of the ones that were shown.
+async function checkParkingDrops(windowId, context, agreed = []) {
+  if (!context?.tabs?.length || returningWindows.has(windowId)) return;
+  if (savedWindows.get(windowId)?.contextId !== context.id) await compareWindow(windowId, context, isFirstSave);
+  const lost = (await tabsParkingDrops(windowId, context)).filter(({id}) => !agreed.includes(id));
+  invariant(!lost.length, "savedTabsNotOpen", String(lost.length));
+}
+
 function currentWindow(contextId) {
   return [...savedWindows.values()].find(window => window.contextId === contextId && window.isCurrent);
 }

@@ -2679,6 +2679,46 @@
   "sidebarParkNameTitle": {
     "message": "Zaparkuj kontekst (Enter)"
   },
+  "error_savedTabsNotOpen": {
+    "message": "Zapisane karty, które nie są otwarte w tym oknie, zostałyby usunięte z kontekstu: $COUNT$. Aby zdecydować, zaparkuj go w panelu bocznym lub palecie.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "parkDropsTabs_one": {
+    "message": "$COUNT$ zapisana karta nie jest otwarta w tym oknie. Zostanie usunięta z kontekstu, a tej operacji nie można cofnąć.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "parkDropsTabs_few": {
+    "message": "$COUNT$ zapisane karty nie są otwarte w tym oknie. Zostaną usunięte z kontekstu, a tej operacji nie można cofnąć.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "parkDropsTabs_many": {
+    "message": "$COUNT$ zapisanych kart nie jest otwartych w tym oknie. Zostaną usunięte z kontekstu, a tej operacji nie można cofnąć.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "parkDropsTabs_other": {
+    "message": "$COUNT$ zapisanej karty nie jest otwarte w tym oknie. Zostanie usunięte z kontekstu, a tej operacji nie można cofnąć.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "error_windowNotClosed": {
     "message": "Karty zostały zapisane, ale okno jest nadal otwarte. Jeśli strona pyta, czy ją opuścić, wybierz „Opuść stronę”, aby zaparkować kontekst."
   },

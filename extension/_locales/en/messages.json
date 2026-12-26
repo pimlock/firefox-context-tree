@@ -2179,6 +2179,30 @@
   "sidebarParkNameTitle": {
     "message": "Park context (Enter)"
   },
+  "error_savedTabsNotOpen": {
+    "message": "Saved tabs that aren't open in this window would be removed from the context: $COUNT$. To decide, park it in the sidebar or the palette.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "parkDropsTabs_one": {
+    "message": "$COUNT$ saved tab isn't open in this window. It will be removed from the context, and you cannot undo this.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
+  "parkDropsTabs_other": {
+    "message": "$COUNT$ saved tabs aren't open in this window. They will be removed from the context, and you cannot undo this.",
+    "placeholders": {
+      "count": {
+        "content": "$1"
+      }
+    }
+  },
   "error_windowNotClosed": {
     "message": "The tabs were saved, but the window is still open. If a page asks whether to leave, choose Leave page to park the context."
   },

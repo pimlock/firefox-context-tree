@@ -75,6 +75,7 @@ Or run individual checks by name, e.g. `scripts/test.sh js python`:
 | Check | Command | Requirements |
 | --- | --- | --- |
 | `js` | `node --test tests/*.js` | Node.js |
+| `js-closing` (opt-in, CI runs it) | `CT_ANIMATED_CLOSES=1 node --test tests/*.js`: a tab that a test closes stays in the strip for a while, as with Firefox's closing animation | Node.js |
 | `jslint` | `biome check --error-on-warnings` | biome |
 | `python` | `PYTHONPATH=bridge:tests uv run --locked python -m unittest discover -s tests` | Python, uv |
 | `pylint` | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy` | Python, uv |

@@ -498,10 +498,40 @@ function canReopen(url) {
   if (url === "about:blank" || url === "about:newtab") return true;
   try {
     const {protocol, hostname} = new URL(url);
-    return !!hostname && ["http:", "https:", "moz-extension:"].includes(protocol);
+    if (!hostname) return false;
+    if (["http:", "https:"].includes(protocol)) return true;
+    // Opened from here, a page of any extension runs, also one that websites cannot open. Firefox gives each extension a
+    // random address, which an imported context cannot know. In Chrome the address is public, so only own pages open.
+    const own = new URL(placeholderPage());
+    return protocol === own.protocol && (protocol === "moz-extension:" || hostname === own.hostname);
   } catch {
     return false;
   }
+}
+
+// What a saved address of Settings can name: its pages. The palette and other pages also link to parts of the Tools page.
+// Such a tab opens again at that page, and not at the control.
+const SETTINGS_PAGES = new Set(["#home", "#appearance", "#tabs", "#search", "#shortcuts", "#tools", "#welcome"]);
+const TOOLS_LINKS = new Set([
+  "#action-heading",
+  "#approval-screen",
+  "#approve-everything",
+  "#clients-heading",
+  "#data-consent",
+  "#data-consent-allow",
+]);
+
+// The address at which a saved or imported tab with a page of Context Tree opens again: that page, with a fragment only
+// for a page of Settings, the name of a group page and the site in Your tabs, which these pages only show. Any other
+// address stays as it is.
+function ownPageUrl(url) {
+  const {protocol, hostname, pathname, hash} = new URL(url);
+  const own = new URL(placeholderPage());
+  if (protocol !== own.protocol || hostname !== own.hostname) return url;
+  let kept = "";
+  if (pathname === "/group.html" || pathname === "/tabs.html") kept = hash;
+  else if (pathname === "/options.html") kept = SETTINGS_PAGES.has(hash) ? hash : TOOLS_LINKS.has(hash) ? "#tools" : "";
+  return `${browser.runtime.getURL("")}${pathname.replace(/^\/+/, "")}${kept}`;
 }
 
 function placeholderPage() {
@@ -511,7 +541,7 @@ function placeholderPage() {
 // Firefox refuses to open privileged pages such as about:preferences or file:// URLs from an
 // extension, so those tabs reopen as a placeholder page that carries the original URL and title.
 function openableUrl(node) {
-  if (canReopen(node.url)) return node.url;
+  if (canReopen(node.url)) return ownPageUrl(node.url);
   return `${placeholderPage()}#${new URLSearchParams({url: node.url ?? "", title: savedPageTitle(node) ?? ""})}`;
 }
 
@@ -582,7 +612,8 @@ async function capture(context, windowId, {isAuto = false} = {}) {
 }
 
 async function closeCapturedWindow(windowId, original, {name}) {
-  const current = await browser.tabs.query({windowId});
+  // Firefox still lists a tab that was already closing when the tabs were saved.
+  const current = (await browser.tabs.query({windowId})).filter(tab => !removedTabIds.has(tab.id));
   const same =
     current.length === original.length &&
     current.every(
@@ -817,6 +848,7 @@ function indexAfterBranch(tree, node, position = "after") {
 async function duplicateTabs({windowId, tabIds}) {
   const targets = await liveTabTargets(windowId, tabIds);
   for (const [position, source] of targets.entries()) {
+    await closedTabsLeft(windowId);
     // Firefox keeps the copy in the source's group, and does not pin it.
     const tree = await windowTree(windowId);
     const copy = await browser.tabs.duplicate(source.tabId, {
@@ -1374,16 +1406,21 @@ async function dispatch({v, method, params = {}} = {}) {
       ]);
       // An open context counts the tabs in its window, as its preview lists them; a parked one its saved tabs.
       const liveCount = id => openTabs.filter(tab => tab.windowId === id && !removedTabIds.has(tab.id)).length;
-      return Object.values(items).map(({tabs, ...context}) => {
-        const windowId = windows.find(win => win.contextId === context.id)?.id ?? null;
-        return {
-          ...context,
-          note: context.note ?? "",
-          tabs: windowId === null ? tabs.length : liveCount(windowId),
-          windowId,
-          lastUsedAt: usage[context.id] ?? tabs.reduce((latest, tab) => Math.max(latest, tab.lastUsedAt ?? 0), 0),
-        };
-      });
+      // Of several windows with the same context, the one that asks counts.
+      const asking = windows.filter(win => win.id === params.windowId);
+      return await Promise.all(
+        Object.values(items).map(async ({tabs, ...context}) => {
+          const windowId = [...asking, ...windows].find(win => win.contextId === context.id)?.id ?? null;
+          return {
+            ...context,
+            note: context.note ?? "",
+            tabs: windowId === null ? tabs.length : liveCount(windowId),
+            windowId,
+            older: windowId !== null && (await isOlderWindow(windowId, {...context, tabs})),
+            lastUsedAt: usage[context.id] ?? tabs.reduce((latest, tab) => Math.max(latest, tab.lastUsedAt ?? 0), 0),
+          };
+        }),
+      );
     }
     case "context.note.get":
     case "context.note.set":
@@ -1476,7 +1513,9 @@ async function dispatch({v, method, params = {}} = {}) {
         items = await contextsAfterWait(win.id, items);
       }
       const context = contextById(items, win.contextId);
-      const {snapshot, browserTabs, summary} = await capture(context, win.id);
+      const {snapshot: captured, browserTabs, summary} = await capture(context, win.id);
+      // The window can close while the other context opens. The context is saved with its name all the same.
+      const snapshot = withWindow(captured);
       if (method === "context.save") {
         await save(items, snapshot);
         return {id: context.id, ...summary};
@@ -1510,6 +1549,7 @@ async function dispatch({v, method, params = {}} = {}) {
       return {windowId: await reopenContext(context, await openWindows())};
     }
     case "tab.open": {
+      await closedTabsLeft(params.windowId);
       const tree = await windowTree(params.windowId);
       invariant(canReopen(params.url), "unsupportedUrl");
       const previous = tree.find(node => node.id === params.afterId);
@@ -1525,7 +1565,7 @@ async function dispatch({v, method, params = {}} = {}) {
       const anchor = previous ?? parent;
       const groupId = anchor?.groupId;
       if (anchor) options.index = indexAfterBranch(tree, anchor, previous ? "after" : "inside");
-      if (params.url !== "about:newtab") options.url = params.url;
+      if (params.url !== "about:newtab") options.url = openableUrl(params);
       if (parent) options.openerTabId = parent.tabId;
       const tab = await browser.tabs.create(options);
       rememberAddress(tab.id, options.url);
@@ -1888,6 +1928,11 @@ function isReopenedUnloaded(tab) {
 // before anything can move it to another window. Tabs of a returned window can have the IDs of tabs in other windows.
 async function newTabNode(tab, windowId, openedBefore) {
   const stored = await readTabNode(tab);
+  if (copySources.has(tab.id)) {
+    copyPageTitle(copySources.get(tab.id), tab.id);
+    copySources.delete(tab.id);
+    return stored;
+  }
   if (!stored?.id || !isStoredElsewhere(tab.id, stored.id)) return stored;
   const others = (await browser.tabs.query({windowId})).filter(({id}) => openedBefore(id) && !removedTabIds.has(id));
   const source = others[(await readTabNodes(others)).findIndex(node => node?.id === stored.id)];
@@ -1898,18 +1943,102 @@ async function newTabNode(tab, windowId, openedBefore) {
   return own;
 }
 
+// Native ID of each undecided new tab -> {openedAt, value}, with the value that Firefox gave it since.
+const newTabs = new Map();
+const NEW_TAB_WAIT_MS = 10000;
+
+const isUndecided = tabId => undecidedTabs.has(tabId) || overdueTabs.has(tabId);
+
+// Asks whether Firefox has given an undecided new tab the value of the tab it copied. Firefox restores a reopened tab in
+// one go, and only a copy waits for a page. So it is a copy, wherever the original is now, also when that has closed and
+// can still come back. The ID that the copy was first shown and saved with stays. It replaces the original's in Firefox at
+// once, as the copy can close and come back before settleNewTab has its turn.
+async function askNewTabValue(tabId) {
+  // Firefox has no answer for a tab that is moving. storeCachedTabNode asks again after the move.
+  const isWaiting = () => isUndecided(tabId) && !movedTabs.has(tabId);
+  if (!isWaiting()) return;
+  const value = await askStoredNode(tabId).catch(() => undefined);
+  const known = newTabs.get(tabId);
+  if (!isWaiting() || !value?.id || known.value || value.id === cachedTabNode(tabId)?.id) return;
+  known.value = value;
+  await replaceStoredNode(tabId, mergedCopy(tabId));
+}
+
+// What Firefox gave a copy, and what the copy got here meanwhile, from the user or from a read, which comes first.
+function mergedCopy(tabId) {
+  const {openedAt, value} = newTabs.get(tabId);
+  const cached = cachedTabNode(tabId);
+  const own = {...copiedNode(value, openedAt), id: cached?.id ?? assignedTabId(tabId, new Map())};
+  if (!cached) return own;
+  return {
+    ...own,
+    parentId: cached.parentId ?? own.parentId,
+    folded: cached.folded,
+    label: cached.label ?? own.label,
+    note: cached.note || own.note,
+    lastUsedAt: cached.lastUsedAt ?? own.lastUsedAt,
+  };
+}
+
+// Stores an undecided new tab's node once Firefox has given it a value. With `isLast`, nothing more is expected.
+async function settleNewTab(tabId, isLast = false) {
+  await askNewTabValue(tabId);
+  if (!isUndecided(tabId) || movedTabs.has(tabId)) return;
+  const {value} = newTabs.get(tabId);
+  if (!value && !isLast) return;
+  const node = value ? mergedCopy(tabId) : cachedTabNode(tabId);
+  const source = value && cachedTabWithId(value.id);
+  if (source !== undefined) copyPageTitle(source, tabId);
+  undecidedTabs.delete(tabId);
+  overdueTabs.delete(tabId);
+  newTabs.delete(tabId);
+  if (node) await writeTabNode(tabId, node);
+}
+
+// What is written for an undecided tab is stored after a while, in case that Firefox never gets an answer.
+async function storeOverdueTab(tabId) {
+  if (!undecidedTabs.delete(tabId)) return;
+  overdueTabs.add(tabId);
+  const cached = cachedTabNode(tabId);
+  if (cached && !movedTabs.has(tabId)) await writeTabNode(tabId, cached);
+}
+
+browser.tabs.onUpdated.addListener(
+  (tabId, _changes, {url}) => {
+    if (!isUndecided(tabId)) return;
+    void askNewTabValue(tabId).catch(() => {});
+    // Firefox gives a copy its value before the page's address. The empty page before that can be complete much earlier.
+    const isLast = url !== "about:blank";
+    void serialize(() => settleNewTab(tabId, isLast)).catch(() => {});
+  },
+  {properties: ["title", "status", "url"]},
+);
+
+// Tabs that open within this time can come back together with their window, and are then no copies of each other.
+const TOGETHER_MS = 200;
+
 browser.tabs.onCreated.addListener(tab => {
   if (tab.incognito || isReopenedUnloaded(tab)) return;
-  // Tabs that open together, such as those of a returned window, are no copies of each other.
-  const opening = new Set(openingTimes.keys());
+  const now = Date.now();
+  const opening = new Set([...openingTimes].flatMap(([id, time]) => (now - time < TOGETHER_MS ? [id] : [])));
   const previousTabId = tab.previousTabId ?? activeTabs.get(tab.windowId);
   if (tab.active) activeTabs.set(tab.windowId, tab.id);
   openingTimes.set(tab.id, Date.now());
-  readNewTabNode(tab);
+  const openedBefore = id => id < tab.id && !opening.has(id);
+  readNewTabNode(tab, openedBefore);
+  if (undecidedTabs.has(tab.id)) {
+    newTabs.set(tab.id, {openedAt: now, value: null});
+    setTimeout(() => {
+      void serialize(async () => {
+        await settleNewTab(tab.id);
+        await storeOverdueTab(tab.id);
+      }).catch(() => {});
+    }, NEW_TAB_WAIT_MS);
+  }
   void serialize(async () => {
     try {
       const current = await browser.tabs.get(tab.id);
-      let stored = await newTabNode(current, tab.windowId, id => id < tab.id && !opening.has(id));
+      let stored = await newTabNode(current, tab.windowId, openedBefore);
       if (stored?.id) stored = await takeBackId(current, stored);
       await closedParentsLoaded;
       if (closedParents.has(stored?.id)) placeReopened({parents: true});
@@ -2037,6 +2166,7 @@ browser.tabs.onRemoved.addListener((tabId, {windowId, isWindowClosing}) => {
   rememberClosedTab(tabId, node?.id, isWindowClosing);
   forgetAddress(tabId);
   forgetTabNode(tabId);
+  newTabs.delete(tabId);
   placedTabs.delete(tabId);
   forgetPageTitle(tabId);
 });
@@ -2121,6 +2251,7 @@ async function reopensClosedParent(tabs) {
 }
 
 browser.sessions.onChanged.addListener(() => {
+  void serialize(forgetLateWindows).catch(() => {});
   forgetClosedApprovalScreen().catch(() => {});
   placeReopened({parents: true});
 });

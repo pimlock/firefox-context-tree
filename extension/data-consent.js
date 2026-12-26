@@ -71,11 +71,11 @@ const DataConsent = {
     await browser.tabs.create({url: browser.runtime.getURL(this.page), active: false});
     await browser.storage.local.set({[this.key]: {refused: false, ...(askedBy && {askedBy})}});
   },
-  // Shows the tab that askOnce opened, or else a new one at the button.
-  async show() {
+  // Shows the tab that askOnce opened, or else opens one at the button.
+  async show(openButton) {
     const url = browser.runtime.getURL(this.page);
     const open = (await browser.tabs.query({})).find(tab => tab.url === url);
-    if (!open) return browser.tabs.create({url: browser.runtime.getURL("options.html#data-consent-allow")});
+    if (!open) return openButton();
     await browser.tabs.update(open.id, {active: true});
     await browser.windows.update(open.windowId, {focused: true});
   },

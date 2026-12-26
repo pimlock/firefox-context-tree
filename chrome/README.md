@@ -134,6 +134,8 @@ DevTools attached to the worker stops Chrome from restarting it.
 | `reopen-own-window` | Reopen closed tab leaves tabs of another open window alone, also when tabs of both closed at once |
 | `reopen-after-opening` | after a saved context was opened, Reopen closed tab skips the blank tab that its window started with |
 | `reopen-after-restart` | a closed tab whose window is gone comes back in the window that asked, also as its saved tab with its note |
+| `firefox-own-addresses` | an imported context opens any address of the extension's own pages; Space and Enter then use no control that it names |
+| `reopen-own-pages` | a reopened context opens Settings and a group page again, not the placeholder |
 | `sidebar-shortcut` | real Alt+Shift+S opens the side panel; Settings and the palette show the keys |
 | `lifecycle` | binding survives a worker restart, real Alt+K opens the popup, park and reopen |
 
@@ -184,8 +186,9 @@ DevTools attached to the worker stops Chrome from restarting it.
 - **Every browser is called Chrome** in the pages, also Chromium. The command and the MCP server name the browser that
   runs the host. Texts about what only Firefox has stay in `extension/_locales` and never show here;
   `tests/chrome/test_wording.mjs` lists them, and fails when any other text names Firefox.
-- **Extension pages are not reopened.** Chrome could open them, but a reopened context shows the placeholder for its
-  `sidebar.html` tab, as in Firefox.
+- **Only Context Tree's own extension pages are reopened,** such as Settings. Those of other extensions show the
+  placeholder. Chrome would open and run them, and their addresses are the same for everyone, so an imported context could
+  start something in another extension. In Firefox each installation has a random address.
 - **`--browser` knows only the stable Google Chrome and Chromium.** Other Chrome channels, Chrome for Testing and other
   browsers built on Chromium read other folders. Settings shows Google Chrome's command there; copy the file it writes to
   the browser's own `NativeMessagingHosts` folder.

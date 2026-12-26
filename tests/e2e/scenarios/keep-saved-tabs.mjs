@@ -318,10 +318,13 @@ export default async function keepSavedTabs(ctx) {
         false,
       );
       await ctx.call(control, "context.open", {contextId: context.id});
-      await ctx.settle(1000);
       // Ferries was closed when Trains went under Ticket, so it was saved between Ticket's children. It opens with them,
       // and the strip has the tree's order now: after the whole branch, where the sidebar shows it. Nothing else changes.
       const shown = parentId => left.filter(tab => tab.parentId === parentId).flatMap(tab => [tab, ...shown(tab.id)]);
+      const order = shown(null).map(tab => tab.id);
+      // The auto-save with that order can take some seconds on a busy computer.
+      const isSaved = async () => (await record(context.id)).tabs.map(tab => tab.id).join() === order.join();
+      await until("the tree's order is saved", isSaved).catch(() => {});
       const saved = (await record(context.id)).tabs.map(tab => ({...tab, active: null, group: null}));
       assert.deepEqual(
         saved,

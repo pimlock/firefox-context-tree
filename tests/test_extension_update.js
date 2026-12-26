@@ -50,6 +50,7 @@ test("an update waits while one of the extension's pages is open in any window (
 
     // Firefox offers it again with a later check.
     await h.firefox.browser.tabs.remove(tabIds[0]);
+    h.firefox.finishClosing();
     h.offer();
     await h.idle();
     assert.equal(h.reloads(), 1, page);

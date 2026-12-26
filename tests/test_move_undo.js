@@ -503,6 +503,61 @@ test("after undo close branch that closed the whole window, Firefox can't reopen
   assert.deepEqual(closedWindows(), [`closed-window-${other.windowId}`], "only the other closed window is left");
 });
 
+test("a closed window that Firefox lists only later, as with a busy page, can't reopen after its undo (#417)", async () => {
+  const pages = ["r", "c"].map(id => tab(id).url);
+  const start = async () => {
+    const h = setup({contexts: {}, live: []});
+    const {windowId, tabIds} = h.firefox.openWindow(pages.map(url => ({url})));
+    h.firefox.openWindow([{url: "https://example.com/elsewhere"}]);
+    // A window with the same pages that closed before stays.
+    const same = h.firefox.openWindow(pages.map(url => ({url})));
+    await h.firefox.browser.tabs.remove(same.tabIds);
+    const [root, child] = (await h.request("tree.get", {windowId})).result;
+    await h.request("tab.reparent", {windowId, tabId: child.id, parentId: root.id});
+    const {sessions} = h.firefox.browser;
+    const {getRecentlyClosed} = sessions;
+    const late = `closed-window-${windowId}`;
+    let listed = false;
+    sessions.getRecentlyClosed = async options =>
+      (await getRecentlyClosed(options)).filter(entry => listed || entry.window?.sessionId !== late);
+    const list = async () => {
+      listed = true;
+      h.firefox.events.sessions.onChanged.fire();
+      await h.request("window.list");
+    };
+    const closed = () => h.firefox.recentlyClosed.flatMap(({window}) => (window ? [window.sessionId] : []));
+    await h.request("tab.close", {windowId, tabIds: [root.id], includeDescendants: true});
+    assert.deepEqual(closed(), [late, `closed-window-${same.windowId}`]);
+    const undo = async () => {
+      const reply = await h.request("branch.undo");
+      assert.equal(reply.ok, true, reply.error);
+    };
+    return {h, late, same: `closed-window-${same.windowId}`, tabIds, list, closed, undo};
+  };
+  const after = await start();
+  await after.undo();
+  await after.list();
+  assert.deepEqual(after.closed(), [after.same], "listed after the undo");
+
+  const before = await start();
+  await before.list();
+  assert.deepEqual(before.closed(), [before.late, before.same], "it stays until the undo");
+  await before.undo();
+  assert.deepEqual(before.closed(), [before.same], "listed before the undo");
+
+  // The window that the undo opened closes too. That is the only copy, so it can be reopened.
+  const again = await start();
+  await again.undo();
+  const {tabs} = again.h.firefox.browser;
+  const reopened = (await tabs.query({})).filter(item => pages.includes(item.url));
+  assert.equal(reopened.length, 2);
+  await tabs.remove(reopened.map(item => item.id));
+  again.h.firefox.events.windows.onRemoved.fire(reopened[0].windowId);
+  again.h.firefox.events.sessions.onChanged.fire();
+  await again.h.request("window.list");
+  assert.ok(again.closed().includes(`closed-window-${reopened[0].windowId}`));
+});
+
 for (const named of [false, true]) {
   test(`once Firefox reopens the window a whole-window branch closed, there is nothing to undo (${named ? "named" : "unnamed"}, #134)`, async () => {
     const tabs = [tab("r", null, {active: true}), tab("c", "r")];
@@ -2070,6 +2125,49 @@ test("a homepage of the user's own is saved and stays in a new context (#412)", 
     assert.deepEqual(urls(), startPages);
     await h.request("tab.move", {windowId: windowOf(h, "now"), tabIds: ["m"], contextId: id});
     assert.equal(h.firefox.windowTabs(windowId).length, startPages.length + 1);
+  }
+});
+
+test("a tab that is still closing does not stop the parking, but a change during the save does (#434)", async () => {
+  const change = {
+    nothing: () => {},
+    "a tab opens": (h, windowId) => h.firefox.browser.tabs.create({windowId, url: "https://example.com/new"}),
+    "a tab closes": (h, windowId) => h.firefox.closeAnimated([h.firefox.windowTabs(windowId).at(-1).id]),
+    "a page changes": (h, windowId) => {
+      h.firefox.tabs.get(h.firefox.windowTabs(windowId).at(-1).id).url = "https://example.com/other";
+    },
+    "a tab is pinned": (h, windowId) =>
+      h.firefox.browser.tabs.update(h.firefox.windowTabs(windowId).at(-1).id, {pinned: true}),
+    "tabs change places": (h, windowId) =>
+      h.firefox.browser.tabs.move(h.firefox.windowTabs(windowId).at(-1).id, {windowId, index: 0}),
+  };
+  for (const [what, make] of Object.entries(change)) {
+    for (const closing of [[], ["b"], ["a", "c"]]) {
+      const tabs = ["now", "a", "b", "c", "d", "e"].map(id => tab(id, null, {active: id === "now"}));
+      const h = setup({contexts: {work: {id: "work", name: "Work", tabs}}, live: ["work"]});
+      const windowId = windowOf(h, "work");
+      const natives = h.firefox.windowTabs(windowId).filter(item => closing.includes(item.metadata.id));
+      if (natives.length) await h.firefox.closeAnimated(natives.map(item => item.id));
+      const {set} = h.firefox.browser.storage.local;
+      let isSaved = false;
+      h.firefox.browser.storage.local.set = async values => {
+        await set(values);
+        if (isSaved || !values["contexts.v1"]) return;
+        isSaved = true;
+        await make(h, windowId);
+      };
+      const reply = await h.request("context.park", {windowId});
+      const label = `${what}, ${closing} closing`;
+      assert.equal(reply.ok, what === "nothing", `${label}: ${reply.error}`);
+      if (reply.ok) assert.equal(h.firefox.windows.has(windowId), false, label);
+      else assert.equal(reply.code, "tabsChangedWhileSaving", label);
+      const kept = h.firefox.storage["contexts.v1"].work.tabs.map(({id}) => id);
+      assert.deepEqual(
+        kept,
+        tabs.map(({id}) => id).filter(id => !closing.includes(id)),
+        label,
+      );
+    }
   }
 });
 

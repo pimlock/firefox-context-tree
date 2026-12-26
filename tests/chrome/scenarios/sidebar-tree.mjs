@@ -33,6 +33,14 @@ export default async function sidebarTree(ctx) {
   assert.equal(byName["Child page"].parent, "Parent page", "the link's tab nests under its opener");
   assert.equal(byName["Child page"].level, byName["Parent page"].level + 1);
   assert.equal(byName["Sibling page"].parent, null);
+  // Settings has an icon of the extension's own.
+  await ctx.worker.evaluate(() =>
+    browser.tabs.create({url: browser.runtime.getURL("options.html#tabs"), active: false}),
+  );
+  const ownIcon = page => page.$$eval("img", images => images.map(image => image.src));
+  const isOwn = source => source.startsWith(ctx.url(""));
+  await sidebar.waitForFunction(() => document.querySelector("#tree .has-image img"), {timeout: 5000}).catch(() => {});
+  assert.ok((await ownIcon(sidebar)).some(isOwn), `the icon of an extension page: ${await ownIcon(sidebar)}`);
   await ctx.shot(sidebar, "tree");
 
   const activeTitle = () =>
@@ -70,6 +78,19 @@ export default async function sidebarTree(ctx) {
   await sidebar.waitForSelector('#tree [role=treeitem][aria-label^="Sibling page"]');
   assert.equal(await ctx.text(sidebar, "#status"), "");
   await ctx.shot(sidebar, "closed-tab-back");
+
+  await sidebar.evaluate(async () => {
+    const params = {windowId: (await browser.windows.getCurrent()).id, name: "Research"};
+    await browser.runtime.sendMessage({v: 1, method: "context.bind", params});
+  });
+  // The palette's preview of the context has the icons of its tabs.
+  const preview = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});
+  await ctx.paletteLoaded(preview);
+  await preview.keyboard.type("@Research");
+  await preview.waitForFunction(() => document.querySelector(".tree-icon img"), {timeout: 5000}).catch(() => {});
+  await ctx.shot(preview, "own-icon-in-palette");
+  assert.ok((await ownIcon(preview)).some(isOwn), `the icon in the palette: ${await ownIcon(preview)}`);
+  await preview.close();
 
   // Chrome's side panel needs a user action to open: the palette command, chosen with real key presses.
   const palette = await ctx.openExtensionPage("contexts.html", {width: 900, height: 600});

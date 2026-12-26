@@ -1011,7 +1011,7 @@ function commandEntries() {
             t("commandAllowToolData"),
             t("commandAllowToolDataDetail"),
             "plug",
-            () => finish(() => DataConsent.show()),
+            () => finish(() => DataConsent.show(() => SettingsFocus.open("data-consent-allow"))),
           ],
         ]
       : []),
@@ -1029,7 +1029,7 @@ function commandEntries() {
       t("commandAutoApprove"),
       t("commandAutoApproveDetail"),
       "gear",
-      () => finish(() => browser.tabs.create({url: browser.runtime.getURL("options.html#approve-everything")})),
+      () => finish(() => SettingsFocus.open("approve-everything")),
     ],
     [
       "action-event-log",
@@ -2169,7 +2169,7 @@ function actionButtons(item) {
 function siteIcon(tab) {
   const box = element("span", "tree-icon");
   box.append(icon("tab"));
-  if (typeof tab.favIconUrl === "string" && /^(https?:|data:image\/|moz-extension:)/i.test(tab.favIconUrl)) {
+  if (typeof tab.favIconUrl === "string" && /^(https?:|data:image\/|(moz|chrome)-extension:)/i.test(tab.favIconUrl)) {
     const image = element("img");
     image.alt = "";
     image.decoding = "async";
@@ -2292,6 +2292,7 @@ function contextPreview(context, out, buttons) {
       buttons,
     ),
   );
+  if (context.older) out.push(element("p", "sub", `${t("olderWindow")}. ${t("olderWindowDetail")}`));
   if (context.note) out.push(notePreview(context.note));
   if (!tabs.length && tabsLoad) {
     out.push(element("p", "sub", t("paletteLoadingTabs")));

@@ -1200,7 +1200,7 @@ function siteIcon(tab, cache = siteIcons) {
     icon.classList.add("page-icon");
   }
 
-  if (typeof tab.favIconUrl === "string" && /^(https?:|data:image\/|moz-extension:)/i.test(tab.favIconUrl)) {
+  if (typeof tab.favIconUrl === "string" && /^(https?:|data:image\/|(moz|chrome)-extension:)/i.test(tab.favIconUrl)) {
     const image = document.createElement("img");
     image.alt = "";
     image.draggable = false;
@@ -2645,6 +2645,7 @@ async function render() {
   moveTargets = sortContexts(contexts, uiLanguage).filter(context => context.id !== current?.id);
   savedContextId = current?.id ?? null;
   savedContextNote = current?.note ?? "";
+  $("older-window").hidden = !current?.older;
   const contextName = current?.name ?? "";
   if (savedContextName !== contextName) {
     savedContextName = contextName;
@@ -3023,6 +3024,11 @@ const showClickFoldsError = error => console.error("Context Tree: could not read
 applyClickFoldsPreference().catch(showClickFoldsError);
 browser.storage.onChanged.addListener((changes, area) => {
   if (area === "local" && changes[ClickFoldsPreference.key]) applyClickFoldsPreference().catch(showClickFoldsError);
+});
+// Saving the context in another window makes this one older, without a change in this window's tabs.
+browser.storage.onChanged.addListener((changes, area) => {
+  const {oldValue, newValue} = (area === "local" && changes["contexts.v1"]) || {};
+  if (oldValue?.[savedContextId]?.window?.name !== newValue?.[savedContextId]?.window?.name) scheduleRender();
 });
 // The background announces every write of a tab's metadata (name, note, parent, folding), whichever page made it.
 browser.runtime.onMessage.addListener(message => {

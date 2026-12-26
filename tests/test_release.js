@@ -107,7 +107,11 @@ test("a listed build differs from the signed one only in update_url, which AMO r
   assert.match(removed[0], /^ {6}"update_url": /);
   assert.equal(listed.split("\n").length, text.split("\n").length - 1);
   const {gecko} = JSON.parse(listed).browser_specific_settings;
-  assert.equal(gecko.id, "context-tree@pimlock.github.io", "the same add-on, so storage and the native host carry over");
+  assert.equal(
+    gecko.id,
+    "context-tree@pimlock.github.io",
+    "the same add-on, so storage and the native host carry over",
+  );
   // Without one there is nothing to remove, which means the manifest changed shape.
   assert.throws(() => release.listedManifest(listed), /Could not remove update_url/);
 });

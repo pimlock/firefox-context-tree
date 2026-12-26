@@ -1,0 +1,89 @@
+---
+title: Privacy
+description: What Context Tree stores and where, what other programs can read, and how to remove everything.
+---
+
+**Context Tree sends nothing to its developer or to any server.** It has no account, no ads and no tracking. What it knows stays in Firefox on your computer, unless you connect another program yourself.
+
+## What it stores
+
+Context Tree saves these things in your Firefox profile, the folder where Firefox keeps your bookmarks and settings too:
+
+- **Your contexts**, open, parked and archived: their names and notes, and for each tab the title, the full address, your name and note for it, its place in the tree, its group and container, and when you opened and last viewed it.
+- **Tabs you closed lately**, as far as **Undo close branch** and tab groups need them.
+- **Your settings**, and which commands you use often, so that they come first.
+- **How often you did what** on each of the last 30 days, for example how many times you closed tabs. This is what **Action analytics** shows.
+- **The tools you connected**: their names, what they may do, and the last 100 requests of all of them, with the titles and addresses of the tabs in them.
+
+Firefox itself remembers the note, the name and the times of an open tab together with the tab, so that they are back after a restart.
+
+Nothing of this is encrypted by Context Tree. Someone who can use your computer account can read it, as they can read your bookmarks. Firefox's sync doesn't copy it to your other devices.
+
+## What it can't see
+
+- **What is on your pages.** It has no permission to read or change them. It never sees what you type there, or your passwords.
+- **Private windows.** Context Tree doesn't run in them.
+- **Your browsing history.** It knows the tabs that are open and the ones you closed lately, not the pages you visited.
+- **Your bookmarks**, unless you turn on searching them. Firefox asks for your permission then. They are searched on your computer and not stored.
+
+## What goes over the internet
+
+Context Tree itself makes no connections. Two things happen around it:
+
+- **Firefox looks for updates** of Context Tree, as of every add-on. This says nothing about your tabs.
+- **Pages load** when you open a tab or a context, as with any tab.
+
+When you click a link in Context Tree to this website or to GitHub, you visit it like any other page.
+
+## What tools can read
+
+A tool is another program on your computer, such as an AI agent or Alfred. There is none until you install one, turn on the connection in Settings, and approve that tool. Then it can read, in the contexts you chose:
+
+- the name of the context, and the titles, addresses and times of its tabs, and their order in the tree
+- your notes, if you allow that too
+- parked contexts, if you allow that too
+
+Addresses are cut off at `?` and `#`, because that part can hold secrets. A tool never gets unnamed or private windows, archived contexts, or what is on a page. [The full list](../../integrations/cli-and-read-only/#what-a-tool-can-read)
+
+:::caution
+Context Tree can't control what a tool does with this. An AI agent usually sends what it reads to the company that runs its model.
+:::
+
+While **Approve everything automatically** is on, every tool you approved can read all your contexts and notes.
+
+### Firefox's permission
+
+Before the first tool gets anything, Firefox asks you to allow sharing **browsing activity** and **website content**. This is Firefox's name for the addresses, titles and notes above. Firefox's text speaks of the developer, because it is the same for every add-on. The data goes to the tools you approved, and to nobody else.
+
+You can take it back in Firefox's **Add-ons Manager**, under **Context Tree → Permissions and data**. From then on no tool can read anything.
+
+### Stop a tool
+
+In **Settings → Tools and agents**, click **Remove access** for one tool, or turn off the first switch to disconnect all of them. What a tool has already read, it may still have.
+
+## Delete something
+
+- **A context:** find it in the [command palette](../../guides/command-palette/#close-park-and-delete) or on the [Archive page](../../guides/contexts/#archive) and choose **Delete…**. An open context has to be parked first.
+- **A note:** save it empty.
+
+## Remove everything
+
+In Firefox, open the **Add-ons Manager** (`about:addons`), click **⋯** next to Context Tree, and choose **Remove**. Firefox deletes everything that Context Tree saved: contexts, archive, notes and settings. **This can't be undone.** [Keep what you still need](../faq/#what-happens-to-my-contexts-if-i-remove-context-tree) first.
+
+Tabs that are open at that moment keep their note and name in Firefox's own session data. Firefox deletes this when it forgets the tab, some time after you close it.
+
+If you installed the `context-tree` command, remove it too, in a terminal:
+
+```sh
+context-tree setup --remove
+brew uninstall context-tree
+rm -r ~/.context-tree
+```
+
+Without Homebrew, delete `~/.local/bin/context-tree` instead of the second line. If you ran `context-tree agents --install`, also delete the folder `manage-context-tree` in `~/.claude/skills` and `~/.agents/skills`.
+
+## Check it yourself
+
+Context Tree is open source: the GitHub sign at the top of this page leads to its code. Firefox lists what an add-on may do in the **Add-ons Manager**, under **Permissions and data**.
+
+If you have a question, [ask on GitHub](../faq/#something-else-is-wrong). What you write there is public.

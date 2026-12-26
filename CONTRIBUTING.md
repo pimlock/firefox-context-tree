@@ -129,7 +129,7 @@ node scripts/api-schema.js
 scripts/test.sh js python
 ```
 
-Update `docs/src/content/docs/reference/api.mdx` when a method, field or error code changes.
+Update `docs/src/content/docs/reference/api.mdx` when a method, field or error code changes, and `internal-api.mdx` beside it for the methods of the extension's own pages.
 
 To build the Alfred workflow from a checkout, run `scripts/alfred.sh --open`. Releases attach the same `Firefox-Contexts.alfredworkflow`.
 
@@ -211,6 +211,10 @@ npm --prefix docs run build   # production static build -> docs/dist/, then chec
 The build also publishes every page as Markdown, at the page's URL with `.md` in place of the trailing slash (`/guides/command-palette.md`, and `/index.md` for the landing page). `/llms.txt` lists them in sidebar order, and `/llms-full.txt` contains them all. New pages are included automatically; drafts are not.
 
 The pictures of the product come from a scenario. After a change to how something looks, take them all again with `node scripts/docs-screenshots.mjs` (it runs in the Linux VM) and look at each one. The same command makes the pictures of the store listing. See `.agents/skills/update-docs-screenshots/SKILL.md`.
+
+When a page or a heading moves or gets another name, add its old address to `docs/src/moved.js`, so that old links still work. `docs/tests/old-links.test.js` checks them against `old-anchors.json`; add the addresses of new pages there once they are published.
+
+Anything that changes what is stored, or what tools can read, also goes on `docs/src/content/docs/help/privacy.mdx`.
 
 A new or renamed setting also goes on `docs/src/content/docs/reference/settings.mdx`; `tests/test_docs_settings.js` fails until it is there.
 

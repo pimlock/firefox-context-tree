@@ -27,9 +27,9 @@ Before Firefox 161, Firefox doesn't show the name reliably, so Context Tree alwa
 
 ## Park, open and switch
 
-**Park** a context to put it away: click the box at the top of the sidebar, or run **Park context** in the palette, and confirm. The tabs are saved and the window closes. A window without a name asks for one first.
+**Park** a context to put it away: click **Park context** (the box with a lid) at the top of the sidebar, or run **Park context** in the palette, and confirm. The tabs are saved and the window closes. A window without a name asks for one first.
 
-**Open** it again from the list of contexts: click the Context Tree button in the toolbar, or press <Shortcut mac="Control+Command+J" other="Alt+J" />. The current tab and pinned tabs load at once, and every other tab when you click it.
+**Open** it again from the list of contexts: click the Context Tree button in the toolbar, or press <Shortcut mac="Control+Command+J" other="Alt+J" />. The current tab and pinned tabs load at once. Other web pages load when you click their tab.
 
 **Switch** parks this context and opens another in its place: in the same list, press <Shortcut mac="Command+Enter" other="Ctrl+Enter" /> on a parked context. The new window opens before the old one closes, so you never end up with none.
 
@@ -47,8 +47,8 @@ You don't have to save anything. While a context is open, Context Tree saves its
 
 There is one difference between the two ways to put a context away:
 
-- **Park context** saves exactly the tabs that are open.
-- **Closing the window** also keeps some tabs you had closed: those that were there when you named the context or last parked it. They come back when you open it. This way a tab that you closed by mistake isn't lost.
+- **Park context** saves the tabs that are open, and no others.
+- **Closing the window** also keeps some tabs you had closed: those that were there when you named the context, renamed it with the pencil, or last parked it, and those you moved there from another context. They come back when you open it. This way a tab that you closed by mistake isn't lost.
 
 So if you cleaned up and want it to stay that way, park.
 
@@ -59,27 +59,32 @@ Context Tree doesn't save unnamed windows, and it doesn't work in private window
 
 Usually about half a second after it, and within 5 seconds while changes go on. A new page title alone, or which tab is selected, can take 15 seconds. If Firefox crashes, the last seconds can be missing.
 
-A tab that you opened and closed again since you last named or parked the context leaves it for good. The same goes for an empty tab.
-
-</details>
-
-<details>
-<summary>“This window is older than the saved context”</summary>
-
-Firefox can bring back an old window of a context, for example with **Reopen Closed Window**, after you went on with the context in another one. The sidebar then says that this window is older.
-
-What the context has saved wins. New tabs in the old window are added to it, but not the pages you open in its other tabs, or their order. If you want to keep the old window instead, park it: its tabs then replace the saved ones.
+A tab that you opened and closed again since you last named, renamed or parked the context leaves it for good. The same goes for an empty tab.
 
 </details>
 
 <details>
 <summary>A context without tabs</summary>
 
-A context stays in the list when its last tab is gone. If you close its tabs one by one, or as a tab group, it keeps the tabs it had saved. If you close them all as one branch, or remove the last saved tab in the palette, it is empty.
+A context stays in the list when its last tab is gone. If you close its tabs one by one, or as a tab group, it keeps only those that were there when you named or last parked it, and the last ones to close with the window. The others leave it. If you close them all as one branch, or remove the last saved tab in the palette, it is empty.
 
 An empty context opens with a blank tab. The first page you open there is saved.
 
 </details>
+
+### “This window is older than the saved context”
+
+Firefox can bring back an old window of a context, for example with **Reopen Closed Window**, after you went on with the context in another one. The sidebar then says that this window is older.
+
+While you only use the old window, the saved tabs stay as they are. New tabs in it are added to the context, but not the pages you open in its other tabs, or their order.
+
+{/* #423: update the caution. After it, Park, Switch and Archive ask before they drop saved tabs, and the pencil only renames. */}
+
+:::caution
+Don't rename this window with the pencil, park it, archive it or switch away from it, unless you want to keep this window instead. Each of these replaces the saved tabs with the tabs in this window, and newer ones are lost.
+:::
+
+To go on with the saved tabs, close this window with its own × and open the context from the list.
 
 ## What a parked context keeps
 
@@ -110,7 +115,7 @@ Firefox's own pages, such as its settings, and files from your computer can't be
 
 ## Archive
 
-The archive is for contexts you are done with but may want again some day. An archived context keeps all its tabs. It is in no list or search, and tools can't see it.
+The archive is for contexts you are done with but may want again some day. An archived context keeps all its tabs. It shows only on the **Archive** page, and tools can't see it.
 
 - **Archive a context:** run **Archive context…** in the palette, or right-click below the tabs in the sidebar. You can add a note about what it was. If it is open, its window closes.
 - **Find it again:** run **Search archive** in the palette, or open **Archive** in Settings. You can search for names, notes and tabs, and open a single page without restoring the rest.
@@ -121,4 +126,4 @@ The archive is for contexts you are done with but may want again some day. An ar
 
 ## Delete a parked context
 
-In the list of contexts, press <Shortcut mac="Right" other="Right" /> on the context, then choose **Delete…** and confirm. This can't be undone.
+In the list of contexts, press <Shortcut mac="Right" other="Right" /> on the context, or click **All actions** in the lower part. Then choose **Delete…** and confirm. This can't be undone.

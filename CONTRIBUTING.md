@@ -79,7 +79,7 @@ Or run individual checks by name, e.g. `scripts/test.sh js python`:
 | `jslint` | `biome check --error-on-warnings` | biome |
 | `python` | `PYTHONPATH=bridge:tests uv run --locked python -m unittest discover -s tests` | Python, uv |
 | `pylint` | `uv run ruff check`, `uv run ruff format --check`, `uv run mypy` | Python, uv |
-| `lint` | `web-ext lint --self-hosted --source-dir extension` | web-ext |
+| `lint` | `web-ext lint --self-hosted --source-dir extension`, then `scripts/build-listed.sh --check` | web-ext, Node.js |
 | `rust` (opt-in) | `cargo fmt --check`, `cargo clippy`, `cargo test` and `cargo build --release` in `native-rs/`, then the Python contract, MCP, Alfred and install-script tests against the release binary | Rust, Python, uv |
 
 All of them come from `mise.toml`.
@@ -258,6 +258,17 @@ Without `--push`, the script creates the annotated tag locally and prints the pu
 If AMO holds a version for human review, the run finishes cleanly without publishing, and `.github/workflows/collect.yml` (**Collect signed release**) checks every 6 hours (or on manual dispatch) and re-runs `release.yml` with `collect_only: true` once approved. If AMO rejects a version, cut a new patch release.
 
 To retry a failed run, open **Actions → Release → Run workflow** and select the tag under **Use workflow from**.
+
+### Build for the add-on store
+
+Releases are signed as *unlisted*: they carry `update_url` and update from GitHub Pages. A build that addons.mozilla.org lists and updates itself may not have `update_url`. This makes one from the checked-out release, without changing the checkout, and lints it by the rules for listed add-ons. AMO takes a version number once over both channels, so give the build a number that no release has. With 100 at the end, **Tag release** won't pick the same one later:
+
+```sh
+git switch --detach v0.32.0          # the code of this release
+scripts/build-listed.sh v0.32.100    # dist/context_tree-0.32.100-listed.zip
+```
+
+It stops when files in `extension/` have uncommitted changes. It uploads nothing, and the release workflow does not use it.
 
 ### One-time repository setup
 

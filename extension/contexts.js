@@ -462,10 +462,12 @@ async function closeContext(context, deleting) {
       tabs = tabs.filter(tab => tab.contextId !== context.id);
       status.textContent = t("paletteDeleted", context.name);
     } else {
-      const result = await call("context.park", {
+      const params = {
         windowId: context.windowId,
         ...(context.id ? {contextId: context.id} : {name: context.name}),
-      });
+      };
+      const park = () => call("context.park", params);
+      const result = await (context.draft ? context.draft.saving(park) : park());
       if (result.saved) {
         context.windowId = null;
         context.tabs = result.tabs;
@@ -1190,8 +1192,7 @@ const groupOperations = {
     }),
   collapse: (group, collapsed) => finish(() => call("group.update", {groupId: group.id, collapsed})),
   rename: group => {
-    enter({type: "tab-name", group}, group.title);
-    search.select();
+    enterName({type: "tab-name", group}, `name:group:${group.id}`, group.title);
   },
   color: group =>
     enter({
@@ -1203,7 +1204,7 @@ const groupOperations = {
         ),
       ),
     }),
-  note: group => enter({type: "note", group, note: group.note}),
+  note: group => enter({type: "note", group, note: group.note, draft: openDraft(`note:group:${group.id}`, group.note)}),
   openNoteLink: (group, url) =>
     finish(async () => {
       const last = (await call("tree.get")).findLast(tab => tab.groupId === group.id && !tab.parentId);
@@ -1371,9 +1372,18 @@ function startMove(targets, sourceWindowId, descendants = false) {
   enter({type: "move", tabs: targets, sourceWindowId, descendants});
 }
 
-function startRename(context, name = context?.name ?? "") {
-  enter({type: "rename", context}, name);
+// Opens a step that edits a name in the search field, with the text that was typed there and not saved before.
+function enterName(next, key, saved, shown = saved) {
+  next.draft = openDraft(key, saved, shown);
+  enter(next, next.draft.text);
+  $("draft-status").textContent = draftText(next.draft);
   search.select();
+}
+
+// With `typed`, the name for a window without one starts as the text of the search.
+function startRename(context, typed = "") {
+  const key = context ? `name:context:${context.id}` : `name:window:${windowId}`;
+  enterName({type: "rename", context}, key, context?.name ?? "", context?.name ?? typed);
 }
 
 // Names a context that opens in a new window. Shares the rename step's field and checks.
@@ -1383,14 +1393,11 @@ function startCreate() {
 
 // Names this window before parking it. Shares the rename step's field and checks.
 function startParkUnnamed() {
-  enter({type: "rename", context: null, park: true});
+  enterName({type: "rename", context: null, park: true}, `park:window:${windowId}`, "");
 }
 
 function startTabName(tab) {
-  enter({type: "tab-name", tab}, tab.title);
-  step.value = search.value;
-  renderPreview();
-  search.select();
+  enterName({type: "tab-name", tab, value: tab.title}, `name:tab:${tab.tabId}`, tab.label ?? "", tab.title);
 }
 
 async function startNote(tab) {
@@ -1400,6 +1407,7 @@ async function startNote(tab) {
     const {note} = await call("tab.note.get", {tabId: tab.tabId, windowId: tab.windowId, contextId: tab.contextId});
     if (step !== noteStep) return;
     noteStep.note = note;
+    noteStep.draft = openDraft(`note:tab:${tab.tabId}`, note);
     renderPreview();
   } catch (error) {
     if (step === noteStep) status.textContent = error.message;
@@ -1414,6 +1422,7 @@ async function startContextNote(context, archive = false) {
     const {note} = await call("context.note.get", {contextId: context.id});
     if (step !== noteStep) return;
     noteStep.note = note;
+    noteStep.draft = openDraft(`${archive ? "archive" : "note"}:context:${context.id}`, note);
     renderPreview();
   } catch (error) {
     if (step === noteStep) status.textContent = error.message;
@@ -1437,31 +1446,24 @@ function commitRename() {
     status.textContent = problem;
     return;
   }
-  const {context, create, park} = step;
-  if (park) return confirmContextClose({name, windowId});
+  const {context, create, park, draft} = step;
+  if (park) return confirmContextClose({name, windowId, draft});
+  if (create) return finish(() => call("context.create", {name}));
   finish(() =>
-    create
-      ? call("context.create", {name})
-      : context
-        ? call("context.rename", {contextId: context.id, name})
-        : call("context.bind", {name}),
+    draft.saving(() =>
+      context ? call("context.rename", {contextId: context.id, name}) : call("context.bind", {name}),
+    ),
   );
 }
 
-function commitNote(text) {
-  if (step.group) {
-    const {group} = step;
-    finish(() => call("group.note.set", {groupId: group.id, note: text}));
-    return;
-  }
-  if (step.context) {
-    const {context, archive} = step;
-    if (archive) finish(() => call("context.archive", {contextId: context.id, note: text}));
-    else finish(() => call("context.note.set", {contextId: context.id, note: text}));
-    return;
-  }
-  const {tab} = step;
-  finish(() => call("tab.note.set", {tabId: tab.tabId, windowId: tab.windowId, contextId: tab.contextId, note: text}));
+function commitNote(note) {
+  const {tab, context, group, archive, draft} = step;
+  const save = () => {
+    if (group) return call("group.note.set", {groupId: group.id, note});
+    if (context) return call(archive ? "context.archive" : "context.note.set", {contextId: context.id, note});
+    return call("tab.note.set", {tabId: tab.tabId, windowId: tab.windowId, contextId: tab.contextId, note});
+  };
+  finish(() => draft.saving(save));
 }
 
 function tabNameUnchanged() {
@@ -1497,13 +1499,14 @@ function commitTabName() {
     status.textContent = problem;
     return;
   }
-  const {tab, group} = step;
+  const {tab, group, draft} = step;
   if (group) {
-    finish(() => call("group.update", {groupId: group.id, title: name}));
+    finish(() => draft.saving(() => call("group.update", {groupId: group.id, title: name})));
     return;
   }
   if (tabNameUnchanged()) return finish(() => {});
-  finish(() => call("tab.name.set", {tabId: tab.tabId, windowId: tab.windowId, contextId: tab.contextId, name}));
+  const params = {tabId: tab.tabId, windowId: tab.windowId, contextId: tab.contextId, name};
+  finish(() => draft.saving(() => call("tab.name.set", params)));
 }
 
 function renameTitle() {
@@ -2372,6 +2375,21 @@ function showCurrentRow() {
   tree.scrollTop += Math.min(row.top - top, Math.max(0, row.bottom - bottom));
 }
 
+// The line about a draft, for a step that uses the search field.
+function draftLine() {
+  const {draft} = step;
+  const line = element("p", "draft");
+  line.id = "draft";
+  showDraftLine(line, draft, () => {
+    search.value = lastValue = draft.text;
+    $("draft-status").textContent = draftText(draft);
+    renderPreview();
+    search.focus();
+    search.select();
+  });
+  return line;
+}
+
 function renderPreview() {
   const out = [];
   if (step?.type === "rename") {
@@ -2408,10 +2426,11 @@ function renderPreview() {
                 : t("paletteSavesAs", name)),
       ),
     );
+    if (step.draft) out.push(draftLine());
     out.push(
       hintRow([
         ["Enter", step.park ? t("parkContext") : t("sidebarSave")],
-        ["esc", t("paletteBack")],
+        ["esc", ESC_CLOSES ? t("paletteCloseUnsaved") : t("paletteBack")],
       ]),
     );
     preview.replaceChildren(...out);
@@ -2428,9 +2447,10 @@ function renderPreview() {
         problem ||
           (name === step.group.title ? t("paletteUnchanged") : t("paletteTabSavesAs", name || t("groupUnnamed"))),
       ),
+      draftLine(),
       hintRow([
         ["Enter", t("sidebarSave")],
-        ["esc", t("paletteBack")],
+        ["esc", ESC_CLOSES ? t("paletteCloseUnsaved") : t("paletteBack")],
       ]),
     );
     preview.replaceChildren(...out);
@@ -2447,9 +2467,10 @@ function renderPreview() {
       pageTitle && element("p", "sub", t("tabNamePageTitle", pageTitle)),
       element("p", problem ? "warning" : "sub", problem || tabNameResult(name)),
       !tab.group && element("p", "sub", t("tabNameHint")),
+      draftLine(),
       hintRow([
         ["Enter", t("sidebarSave")],
-        ["esc", t("paletteBack")],
+        ["esc", ESC_CLOSES ? t("paletteCloseUnsaved") : t("paletteBack")],
       ]),
     );
     preview.replaceChildren(...out.filter(Boolean));
@@ -2470,13 +2491,15 @@ function renderPreview() {
     editor.id = "note";
     editor.maxLength = 10000;
     editor.rows = 8;
-    editor.value = step.draft ?? step.note;
     editor.setAttribute("aria-label", t("paletteNoteFor", title));
-    editor.oninput = () => {
-      step.draft = editor.value;
-    };
+    editor.setAttribute("aria-describedby", "draft");
+    const line = element("p", "draft");
+    line.id = "draft";
+    editor.oninput = editDraft(editor, line, step.draft);
+    const guard = editor.onkeydown;
     editor.onkeydown = event => {
-      if (event.isComposing) return;
+      guard(event);
+      if (event.isComposing || event.defaultPrevented) return;
       if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
         event.preventDefault();
         commitNote(editor.value);
@@ -2487,22 +2510,18 @@ function renderPreview() {
       }
     };
     if (step.archive) editor.placeholder = t("archiveNotePlaceholder");
-    out.push(editor);
+    out.push(editor, line);
+    const escHint = ["esc", ESC_CLOSES ? t("paletteCloseUnsaved") : t("paletteBack")];
     if (step.archive) {
       const confirm = element("button", "primary");
       confirm.append(shortcutCaps(MOD_ENTER), t("archiveConfirm"));
       confirm.type = "button";
       confirm.onclick = () => commitNote(editor.value);
       const buttons = element("div", "actions");
-      buttons.append(confirm);
+      buttons.append(confirm, hintRow([escHint]));
       out.push(buttons);
     } else {
-      out.push(
-        hintRow([
-          [MOD_ENTER, t("saveNote")],
-          ["esc", t("paletteBack")],
-        ]),
-      );
+      out.push(hintRow([[MOD_ENTER, t("saveNote")], escHint]));
     }
     preview.replaceChildren(...out);
     editor.focus();
@@ -2567,6 +2586,10 @@ function renderPreview() {
   showCurrentRow();
 }
 
+// Firefox closes its popup with Esc before the page gets the key. The Chrome build, which has no getBrowserInfo, keeps
+// the hint that Esc steps back.
+const ESC_CLOSES = !!browser.runtime.getBrowserInfo;
+
 function hintRow(pairs) {
   const box = element("p", "hint-row");
   for (const [key, label] of pairs) {
@@ -2586,12 +2609,12 @@ function renderHints() {
     step?.type === "rename" || step?.type === "tab-name"
       ? [
           ["Enter", step.park ? lower(t("parkContext")) : t("hintSave")],
-          ["esc", t("hintBack")],
+          ["esc", ESC_CLOSES ? t("hintClose") : t("hintBack")],
         ]
       : step?.type === "note"
         ? [
             [MOD_ENTER, step.archive ? t("archiveConfirm").toLocaleLowerCase(messageLanguage) : t("hintSave")],
-            ["esc", t("hintBack")],
+            ["esc", ESC_CLOSES ? t("hintClose") : t("hintBack")],
           ]
         : step
           ? [...enterHint, ["←", t("hintBack")]]
@@ -2636,6 +2659,7 @@ search.oninput = () => {
   lastValue = search.value;
   if (step?.type === "rename" || step?.type === "tab-name") {
     status.textContent = "";
+    step.draft?.typed(search.value);
     renderPreview();
     return;
   }
@@ -2650,6 +2674,7 @@ function caretAtEnd() {
   return search.selectionStart === search.value.length && search.selectionEnd === search.value.length;
 }
 
+search.onpointerdown = () => step?.draft?.seen();
 search.onkeydown = event => {
   if (event.isComposing) return;
   // Holding Enter must not also confirm what the first press opened.
@@ -2667,6 +2692,7 @@ search.onkeydown = event => {
     moveHighlight(active + (event.key === "PageDown" ? 5 : -5));
   } else if (event.key === "Enter") {
     event.preventDefault();
+    if (step?.draft?.isTooEarly(event)) return;
     if (step?.type === "rename") return commitRename();
     if (step?.type === "tab-name") return commitTabName();
     if (!item || busy || unseen) return;
@@ -2720,7 +2746,7 @@ search.onkeydown = event => {
       search.value = lastValue = "";
       render();
     }
-    // Otherwise Firefox closes the popup.
+    // Otherwise the browser closes the popup.
   }
 };
 
@@ -2902,6 +2928,7 @@ async function initialize() {
     call("container.lost").catch(() => null),
     DataConsent.status().catch(() => ({blocked: false})),
     Containers.load(),
+    Drafts.ready,
   ]);
   groups = open;
   contexts = items;

@@ -250,3 +250,36 @@ test("processes that find the same stale lock take it over one after another", a
   for (const result of results) assert.deepEqual(result, {code: 0, entered: rounds, problem: undefined});
   assert.deepEqual(readdirSync(dir), [], "nothing is left behind");
 });
+
+test("a run whose browser lost a process to memory is unknown, whether it passed or failed (#454)", async () => {
+  const {outcome} = await import("./e2e/vm.mjs");
+  const {endedForMemory} = await import("./vm/docker.mjs");
+  assert.equal(endedForMemory("low 0\nhigh 0\nmax 12\noom 3\noom_kill 2\noom_group_kill 0\n"), 2);
+  assert.equal(endedForMemory(""), 0, "Docker without cgroup v2");
+  assert.deepEqual(outcome(0, 0), {mark: "ok  "});
+  assert.deepEqual(outcome(1, 0), {mark: "FAIL"});
+  for (const code of [0, 1, 137]) {
+    const {mark, why} = outcome(code, 2);
+    assert.equal(mark, "????");
+    assert.match(why, /^out of memory: the kernel ended 2 processes/);
+  }
+  assert.match(outcome(75, 0).why, /did not start/);
+});
+
+test("two runs and a desktop session fit into the VM, each with a limit (#454)", async () => {
+  const vm = await import("./vm/docker.mjs");
+  const args = vm.vmStartArgs(false, {cpus: 8, memory: 32 * 2 ** 30});
+  const size = Number(args[args.indexOf("--memory") + 1]) * 1024;
+  // The system and Docker need about 1 GB.
+  assert.ok(vm.MAX_FIREFOXES * vm.RUN_MEMORY + vm.DESKTOP_MEMORY <= size - 1024);
+  assert.ok(vm.FREE_MEMORY < vm.DESKTOP_MEMORY);
+  assert.deepEqual(vm.memoryLimit(500), ["--memory", "500m", "--memory-swap", "500m"]);
+  assert.match(read("tests/e2e/vm.mjs"), /memoryLimit\(RUN_MEMORY \* browsers\)/);
+  assert.match(read("tests/desktop/desktop.mjs"), /memoryLimit\(DESKTOP_MEMORY\)/);
+});
+
+test("the harness never quits Firefox through BiDi, which starts a process for every unloaded tab (#454)", () => {
+  const harness = read("tests/e2e/firefox.mjs");
+  assert.doesNotMatch(harness.replace(/^ \*.*$/gm, ""), /browser\.close\(/);
+  assert.match(harness, /await quit\(browser, inFirefox\);\n {6}pages\.server\.close\(\)/);
+});

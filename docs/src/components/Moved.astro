@@ -1,0 +1,22 @@
+---
+// A page that is gone. It leads to where its content went, for a link to one of its sections too. See src/moved.js.
+import { addressOf, anchorScript, movedPages } from '../moved.js';
+
+const page = Astro.url.pathname.slice(import.meta.env.BASE_URL.replace(/\/$/, '').length).replace(/^\/|\/$/g, '');
+const base = import.meta.env.BASE_URL;
+const target = addressOf(movedPages[page as keyof typeof movedPages], base);
+const script = anchorScript(page, base);
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>This page has moved</title>
+    {script && <script is:inline set:html={script} />}
+    <meta http-equiv="refresh" content={`0;url=${target}`} />
+    <meta name="robots" content="noindex" />
+    <link rel="canonical" href={new URL(target, Astro.site)} />
+  </head>
+  <body><a href={target}>This page has moved</a></body>
+</html>

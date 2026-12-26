@@ -1442,6 +1442,7 @@ async function dispatch({v, method, params = {}} = {}) {
       delete items[context.id];
       delete usage[context.id];
       await browser.storage.local.set({[DATA_KEY]: items, [CONTEXT_USAGE_KEY]: usage});
+      Drafts.forgetContext(context);
       await forgetEmptiedContexts(item => item.contextId === context.id);
       return {id: context.id};
     }
@@ -2266,6 +2267,13 @@ browser.tabs.onCreated.addListener(tab => {
 browser.runtime.onMessage.addListener((message, sender) => {
   if (message?.approvalScreen === "open" && sender.id === browser.runtime.id) {
     return openApprovalScreen().then(() => ({ok: true}), errorReply);
+  }
+  // Outside the queue, as it is asked while the tab reopens (keep-keyboard.js).
+  if (Number.isInteger(message?.stableIdOf) && sender.id === browser.runtime.id) {
+    return readTabNode({id: message.stableIdOf}).then(
+      node => node?.id ?? null,
+      () => null,
+    );
   }
   if (message?.approvalScreen === "waiting" && sender.id === browser.runtime.id) {
     return pendingApprovals().then(({length}) => ({ok: true, result: length}), errorReply);

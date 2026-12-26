@@ -9,6 +9,7 @@ const {test} = require("node:test");
 const vm = require("node:vm");
 const {settle} = require("./helpers/firefox");
 const {fakeI18n} = require("./helpers/i18n");
+const {sessionStorage} = require("./helpers/session-storage");
 
 function matches(node, selector) {
   if (selector.includes(",")) return selector.split(",").some(part => matches(node, part));
@@ -314,6 +315,7 @@ function sidebar({
         },
       },
       local: {get: async () => ({...stored})},
+      session: sessionStorage(),
     },
     windows: {
       onRemoved: events.onRemoved,
@@ -378,9 +380,9 @@ function sidebar({
   const run = code => vm.runInContext(code, context);
   const tree = document.getElementById("tree");
   const main = tree.parentElement;
-  const changeStorage = async changes => {
-    for (const [key, {newValue}] of Object.entries(changes)) stored[key] = newValue;
-    for (const listener of storageListeners) listener(changes, "local");
+  const changeStorage = async (changes, area = "local") => {
+    if (area === "local") for (const [key, {newValue}] of Object.entries(changes)) stored[key] = newValue;
+    for (const listener of storageListeners) listener(changes, area);
     await new Promise(resolve => setImmediate(resolve));
   };
   const announce = message =>
@@ -1443,6 +1445,19 @@ test("a sidebar message clears when the tab it describes changes elsewhere, and 
   tabs = tabs.slice(1);
   await page.run("render()");
   assert.equal(status.textContent, "Could not reach the tab.");
+});
+
+test("typing a name or note elsewhere does not redraw the list (#460)", async () => {
+  let reads = 0;
+  const page = sidebar({replies: {"tree.get": () => makeTabs(++reads && 2)}});
+  page.run("windowId = 7");
+  const wait = () => new Promise(resolve => setTimeout(resolve, 150));
+  await page.changeStorage({"draft:note:tab:a": {newValue: {text: "x", saved: "", at: 1}}}, "session");
+  await wait();
+  assert.equal(reads, 0);
+  await page.changeStorage({other: {newValue: 1}});
+  await wait();
+  assert.equal(reads, 1);
 });
 
 test("a failed refresh says so until a later refresh works", async () => {
@@ -3399,6 +3414,29 @@ test("closing a tab, a branch, a selection or a group keeps the keyboard in the 
   await settle();
   assert.equal(h.sent("tab.close").length + h.sent("group.close").length, 4);
   assert.deepEqual(structuredClone(h.run("kept")), [7, 7, 7, 7]);
+});
+
+test("undoing the close of the current tab keeps the keyboard in the tree, on its row (#447)", async () => {
+  for (const active of [true, false]) {
+    const h = keyboard({
+      replies: {
+        "tab.close": () => ({closed: 1, record: {id: "r", tabs: [{id: "t2", active}]}}),
+        "branch.undo": () => ({windowId: 7, restored: 1}),
+      },
+    });
+    h.run("var kept = []; keepKeyboard = (id, run, reopened) => { kept.push(reopened ?? null); return run(); }");
+    h.press(h.item("t2"), "Delete");
+    await settle();
+    const show = tabs => h.run(`renderTree(${JSON.stringify(tabs)})`);
+    show(makeTabs(10).filter(tab => tab.id !== "t2"));
+    h.run(`focusRow("t3")`);
+    h.pressMod(h.item("t3"), "z");
+    await settle();
+    show(makeTabs(10));
+    assert.equal(h.sent("branch.undo").length, 1);
+    assert.deepEqual(structuredClone(h.run("kept")), active ? [null, "t2"] : [null]);
+    assert.equal(h.document.activeElement.dataset.tabId, active ? "t2" : "t3");
+  }
 });
 
 test("after an undo that failed, Mod+Z tries again, and it says when the tabs are open already (#92)", async () => {

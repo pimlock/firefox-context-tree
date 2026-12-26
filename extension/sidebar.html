@@ -14,6 +14,8 @@
   <script src="i18n.js" defer></script>
   <script src="context-order.js" defer></script>
   <script src="dialog-focus.js" defer></script>
+  <script src="drafts.js" defer></script>
+  <script src="draft-line.js" defer></script>
   <script src="tab-links.js" defer></script>
   <script src="note-links.js" defer></script>
   <script src="tab-actions.js" defer></script>
@@ -48,7 +50,7 @@
       </button>
     </div>
     <form id="name-form" class="context-row" hidden>
-      <input id="name" maxlength="80" autocomplete="off" data-i18n-placeholder="sidebarNamePlaceholder" data-i18n-aria-label="paletteContextName" required>
+      <input id="name" maxlength="80" autocomplete="off" data-i18n-placeholder="sidebarNamePlaceholder" data-i18n-aria-label="paletteContextName" aria-describedby="name-draft" required>
       <button id="save" class="icon-button" type="submit" data-i18n-aria-label="sidebarSaveName" data-i18n-title="sidebarSaveNameTitle" disabled>
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m5 12 5 5 9-10"/></svg>
       </button>
@@ -56,6 +58,7 @@
         <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>
       </button>
     </form>
+    <p id="name-draft" class="draft" hidden></p>
     <div id="toolbar" class="toolbar">
       <div class="window-search">
         <svg class="search-icon" viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="6"/><path d="m20 20-4.5-4.5"/></svg>
@@ -120,7 +123,8 @@
   <dialog id="note-dialog" aria-labelledby="note-title">
     <form id="note-form">
       <h2 id="note-title" data-i18n="tabNote"></h2>
-      <textarea id="tab-note" aria-labelledby="note-title" maxlength="10000" rows="6"></textarea>
+      <textarea id="tab-note" aria-labelledby="note-title" aria-describedby="note-draft" maxlength="10000" rows="6"></textarea>
+      <p id="note-draft" class="draft" hidden></p>
       <p id="note-status" role="status"></p>
       <div class="controls">
         <button id="cancel-note" type="button" data-i18n="cancel"></button>
@@ -132,7 +136,8 @@
     <form id="archive-form">
       <h2 id="archive-title"></h2>
       <p id="archive-hint" class="dialog-detail" data-i18n="archiveHintOpen"></p>
-      <textarea id="archive-note" data-i18n-aria-label="contextNote" data-i18n-placeholder="archiveNotePlaceholder" maxlength="10000" rows="5"></textarea>
+      <textarea id="archive-note" data-i18n-aria-label="contextNote" data-i18n-placeholder="archiveNotePlaceholder" aria-describedby="archive-draft" maxlength="10000" rows="5"></textarea>
+      <p id="archive-draft" class="draft" hidden></p>
       <div class="controls">
         <button id="cancel-archive" type="button" data-i18n="cancel"></button>
         <button id="archive-confirm" type="submit" aria-keyshortcuts="Meta+Enter Control+Enter"><span data-i18n="archiveConfirm"></span> <span id="archive-key" class="keys" aria-hidden="true"></span></button>
@@ -142,7 +147,8 @@
   <dialog id="tab-name-dialog" aria-labelledby="tab-name-title">
     <form id="tab-name-form" novalidate>
       <h2 id="tab-name-title" data-i18n="tabNameTitle"></h2>
-      <input id="tab-name" maxlength="200" autocomplete="off" aria-labelledby="tab-name-title" aria-describedby="tab-name-page tab-name-hint">
+      <input id="tab-name" maxlength="200" autocomplete="off" aria-labelledby="tab-name-title" aria-describedby="tab-name-draft tab-name-page tab-name-hint">
+      <p id="tab-name-draft" class="draft" hidden></p>
       <p id="tab-name-page" class="dialog-detail"></p>
       <p id="tab-name-hint" class="dialog-detail"></p>
       <button id="clear-tab-name" type="button" data-i18n="tabNameClear"></button>
@@ -156,7 +162,8 @@
   <dialog id="group-dialog" aria-labelledby="group-title">
     <form id="group-form">
       <h2 id="group-title"></h2>
-      <input id="group-name" maxlength="200" autocomplete="off" aria-labelledby="group-title" data-i18n-placeholder="groupUnnamed">
+      <input id="group-name" maxlength="200" autocomplete="off" aria-labelledby="group-title" aria-describedby="group-draft" data-i18n-placeholder="groupUnnamed">
+      <p id="group-draft" class="draft" hidden></p>
       <p id="group-status" role="status"></p>
       <div class="controls">
         <button id="cancel-group" type="button" data-i18n="cancel"></button>

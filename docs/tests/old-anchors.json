@@ -1,0 +1,133 @@
+{
+  "getting-started/concepts/": [
+    "contexts",
+    "moving-between-contexts",
+    "tab-trees",
+    "local-clients"
+  ],
+  "getting-started/features/": [
+    "contexts--window-parking",
+    "tab-trees-groups--notes",
+    "keyboard-centric-workflow",
+    "cleanup--tab-insights",
+    "cli-alfred--ai-agents",
+    "privacy--appearance",
+    "explore-further"
+  ],
+  "getting-started/installation/": [
+    "install",
+    "quick-start",
+    "hide-firefoxs-built-in-tab-bar",
+    "what-a-saved-window-contains",
+    "next-steps"
+  ],
+  "getting-started/why/": [
+    "built-for-flow",
+    "bring-your-agent",
+    "what-it-isnt"
+  ],
+  "guides/command-palette/": [
+    "modes-and-prefixes",
+    "result-ordering",
+    "action-drill-down",
+    "closing-from-search",
+    "search-toggles"
+  ],
+  "guides/keyboard-shortcuts/": [
+    "global-shortcuts",
+    "sidebar-tab-tree",
+    "sidebar-search",
+    "move-to-dialog",
+    "tab-note-dialog",
+    "command-palette"
+  ],
+  "guides/sidebar-and-contexts/": [
+    "naming-and-parking-contexts",
+    "archive",
+    "tree-tabs-and-drag-and-drop",
+    "undo-close-branch",
+    "tab-groups",
+    "split-views",
+    "container-tabs",
+    "multi-select-and-moving-tabs",
+    "narrow-sidebar",
+    "tab-menu",
+    "menu-below-the-tabs",
+    "tab-names-notes-and-age",
+    "appearance",
+    "your-tabs"
+  ],
+  "help/faq/": [
+    "general",
+    "does-context-tree-send-my-data-anywhere",
+    "which-firefox-versions-are-supported",
+    "why-does-firefox-say-context-tree-requires-container-tabs",
+    "can-i-use-it-alongside-sidebery-or-tree-style-tab",
+    "what-does-parking-a-context-keep",
+    "troubleshooting",
+    "the-palette-shortcut-opens-a-private-window-or-githubs-palette",
+    "some-tabs-reopened-as-saved-page-placeholders",
+    "the-cli-says-firefox-is-not-connected-exit-code-3",
+    "the-cli-says-it-is-not-paired-or-not-allowed-exit-code-5",
+    "a-tool-says-firefox-does-not-allow-context-tree-to-share-tabs",
+    "my-agents-batch-was-rejected",
+    "something-else"
+  ],
+  "": [
+    "keep-whats-current-the-rest-can-wait",
+    "one-window-per-task",
+    "hands-off-your-websites",
+    "driven-from-the-keyboard"
+  ],
+  "integrations/actions/": [
+    "propose-and-approve-a-batch",
+    "operation-schema",
+    "safety-guarantees",
+    "automatic-approvals",
+    "five-minute-approval-window",
+    "per-tool",
+    "approve-everything-automatically",
+    "event-log-and-analytics"
+  ],
+  "integrations/agents/": [
+    "set-it-up",
+    "using-mcp",
+    "things-to-ask",
+    "why-its-safe-to-try"
+  ],
+  "integrations/alfred/": [
+    "setup",
+    "keywords",
+    "tab-actions",
+    "making-changes-from-alfred"
+  ],
+  "integrations/cli-and-read-only/": [
+    "install",
+    "pair-a-client",
+    "read-your-contexts",
+    "manage-clients",
+    "firefoxs-permission",
+    "what-a-client-sees",
+    "troubleshooting"
+  ],
+  "reference/api/": [
+    "local-api-protocol-3",
+    "transport",
+    "envelope",
+    "pairing",
+    "methods",
+    "actions",
+    "errors",
+    "internal-firefox-api"
+  ],
+  "reference/settings/": [
+    "appearance",
+    "tabs-and-contexts",
+    "search",
+    "keys-for-the-search-buttons",
+    "shortcuts",
+    "tools-and-agents",
+    "what-each-tool-can-do",
+    "getting-started"
+  ]
+}

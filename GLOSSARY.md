@@ -21,7 +21,7 @@ Storing an **Open context**'s tabs by itself soon after they change. A tab that 
 _Avoid_: Sync, backup
 
 **Parked context**:
-A **Saved context** with no open window; its stored **Tab tree** is the only copy.
+A **Saved context** with no open window; its stored **Tab tree** is the only copy. Lists in the interface mark it as **Saved**; the docs say parked.
 _Avoid_: Closed context, archived context, hibernated
 
 **Archived context**:
@@ -70,7 +70,7 @@ The closest ancestor of a **Tab node** that remains after other nodes are closed
 _Avoid_: Grandparent, new parent
 
 **Folded branch**:
-A **Branch** whose descendants are hidden in the sidebar; closing its root closes the whole **Branch**.
+A **Branch** whose descendants are hidden in the sidebar; closing its root closes the whole **Branch**. The interface and the docs say **collapsed**.
 _Avoid_: Collapsed tab
 
 **Tab note**:
@@ -108,7 +108,7 @@ The `context-tree` binary (`native-rs/`) that Firefox starts over native messagi
 _Avoid_: Bridge (that was the old Python host), daemon, server
 
 **Client**:
-A local tool that pairs with Context Tree under its own name, such as `cli`, `alfred` or an agent's MCP server. Each client has its own token in `~/.context-tree/clients/NAME.token` and its own **Scopes**.
+A local tool that pairs with Context Tree under its own name, such as `cli`, `alfred` or an agent's MCP server. Each client has its own token in `~/.context-tree/clients/NAME.token` and its own **Scopes**. The interface and the docs say **tool**; only the API page says client.
 _Avoid_: App, consumer
 
 **Scopes**:
@@ -124,7 +124,7 @@ The short code derived from a credential digest that the user compares in Contex
 _Avoid_: PIN, OTP
 
 **Action request**:
-A batch of up to 100 operations (move, close, note, reparent, archive) proposed by a **Client** with write scope. Each client has at most one pending or running batch. It runs as soon as it is approved, at most once.
+A batch of up to 100 operations (move, close, note, reparent, archive) proposed by a **Client** with write scope. Each client has at most one pending or running batch. The interface and the docs say **request**. It runs as soon as it is approved, at most once.
 _Avoid_: Job, command, plan
 
 **Action snapshot**:

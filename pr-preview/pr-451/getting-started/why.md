@@ -1,40 +1,46 @@
 # Why Context Tree?
 
-> How Context Tree turns a crowded tab bar into structured working knowledge you can move through without losing flow.
+> What Context Tree is for, what it does, and what it does not do.
 
-Have you ever looked at your tab bar, seen a hundred tiny favicons squished together, and had no idea which ones still matter?
+Have you ever looked at a hundred tiny icons in your tab bar and had no idea which of them still matter?
 
-That was me, most days. A code review in one corner, an article I meant to finish, three docs pages for a bug I'd half-fixed, and a research rabbit hole from last Tuesday — all flat, all the same width, all competing for attention. Switching tasks meant either closing everything (and losing my place) or keeping everything open (and losing my mind).
+That was me, most days. An article I meant to finish, three pages for a trip, a form I had half filled in, and last Tuesday's search for a new lamp, all in one row, all the same width. To start something new, I could close everything and lose my place, or keep everything and lose my mind.
 
 Context Tree is what I built to get out of that.
 
 [Visual comparison: a condensed 100-tab browser bar with unreadable favicons versus the same work organized into named contexts, tab groups, nested tab trees, and inline notes]
 
-## Built for flow
+## What it does
 
-**Stay in flow across tasks.** Give each window a name — `Ancient trees`, `Apartment hunt`, `Q3 roadmap` — and it becomes a [context](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-451/getting-started/concepts.md). When you switch gears, **park** the window to save its tabs and close it, then bring it back tomorrow right where you left off. You only look at the tabs for what you're doing right now.
+**A window for each task.** Name a window, and it becomes a [context](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-451/guides/contexts.md). When you are done for today, park it: its tabs are saved and the window closes. Open it tomorrow, and your tabs are back, in the same tree. Contexts you don't need for a long time can go to the [archive](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-451/guides/contexts.md#archive).
 
-**Turn open tabs into working knowledge.** Links you open from a page stay nested under it as a tree, so you can see how a train of thought unfolded instead of staring at a flat list. Cluster related pages in Firefox tab groups, and attach short inline notes to tabs or contexts so you remember *why* you kept something open days later.
+**Tabs that remember where they came from.** A link you open appears [under its page](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-451/guides/tab-tree.md), so you see how you got there. Collapse what you don't need now, move a whole branch, or close it at once, and bring it back if you change your mind.
 
-**Keep track of what matters.** Fold a finished research branch out of the way, close an entire rabbit hole in one move, and see at a glance which tabs are fresh and which have been sitting untouched.
+**Notes for later you.** Write [why you kept a tab](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-451/guides/names-and-notes.md), give it a shorter name, and see how long it has been open.
 
-**Keyboard-centric.** One [command palette](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-451/guides/command-palette.md) searches open tabs, parked contexts, recently closed tabs, bookmarks, and every action — jump anywhere without breaking stride.
+**Firefox's own features, in the tree.** [Tab groups, split views and containers](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-451/guides/groups-and-containers.md) show in the sidebar and work together with it. Pinned tabs stay at the top.
 
-## Bring your agent
+**One search for everything.** The [command palette](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-451/guides/command-palette.md) finds open and parked tabs, contexts, bookmarks and closed tabs, and has a command for almost everything you can do. It works [from the keyboard](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-451/guides/keyboard-shortcuts.md).
 
-Once your tabs have structure — named contexts, trees, groups, and notes — an AI agent can actually help maintain them. Tell it "close the tabs for PRs that are already merged" or "group these research tabs" and let it draft the cleanup.
+**Fewer tabs to look after.** [Your tabs in numbers](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-451/guides/your-tabs.md) shows pages that are open twice and the sites with the most tabs. Tabs you don't use can give their memory back without leaving the tree.
 
-Handing a program the keys to my browser didn't sit right, though. So Context Tree has a small local command, `context-tree`, with two rules:
+It looks right in Firefox's light and dark themes, and speaks English and Polish.
 
-- **Reading is opt-in.** Each tool pairs on its own, and you choose which contexts it can see. It gets titles and cleaned-up URLs, never page contents, cookies or history.
-- **Changing needs your approval.** An agent can only *propose* an exact batch of changes. You review the batch in Firefox, with the precise list of tabs it touches, and approve it.
+## An AI agent can help
 
-[Working with AI agents](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-451/integrations/agents.md) walks through the setup.
+If you use an AI agent on your computer, it can tidy up for you: "close the tabs about flights, they are booked". Context Tree has two rules for that:
+
+- **It reads only what you allow.** You choose the contexts. It gets the titles and addresses of tabs, never what is on the pages.
+- **It asks before it changes your tabs.** You see the list of tabs in Firefox, and approve it or not. You can also let it work without asking.
+
+Without asking, it can also go to a tab or context it may read, and open it if it is parked.
+
+This is optional and off until you turn it on. [Work with an AI agent](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-451/integrations/agents.md)
 
 ## What it isn't
 
-- **Not a sync service.** Everything stays in your Firefox profile. Context Tree makes no network requests. Only tools that you pair on this computer can read your tabs, and only after you [allow it in Firefox](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-451/integrations/cli-and-read-only.md#firefoxs-permission).
-- **Not a session manager for history.** A parked context keeps URLs, the tree, notes and pins. Back/forward history, scroll position and unsaved form drafts are not kept.
-- **Not on Windows for agents (yet).** The sidebar and palette work wherever Firefox 140+ runs. The `context-tree` command, for the CLI and agents, runs on macOS and Linux.
+- **It doesn't sync.** Your contexts stay in this Firefox, on this computer. See [Privacy](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-451/help/privacy.md).
+- **It isn't a backup.** If you remove Context Tree, what it saved is gone.
+- **It doesn't keep the inside of a page.** A tab that comes back loads its page again. Text you had typed, the place you had scrolled to, and the Back button's history are not kept.
 
-Ready? [Install Context Tree and name your first window](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-451/getting-started/installation.md). It takes about two minutes.
+Ready? [Install it and name your first window](https://pimlock.github.io/firefox-context-tree/pr-preview/pr-451/getting-started/installation.md).

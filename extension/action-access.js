@@ -275,6 +275,12 @@ async function actionSteps(normalized, state = {}, selectable = () => true) {
       after: ids.map(id => ({id, note: model[id].note ?? "", tabs: structuredClone(model[id].tabs)})),
     };
   });
+  // The card says that archiving closes every window of the context.
+  const windows = steps.some(step => step.operation.type === "archive") ? await openWindows() : [];
+  for (const step of steps) {
+    const count = windows.filter(win => win.contextId === step.operation.contextId).length;
+    if (step.operation.type === "archive" && count > 1) step.windows = count;
+  }
   return {snapshots, steps, state};
 }
 

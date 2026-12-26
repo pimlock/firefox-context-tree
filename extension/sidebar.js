@@ -8,6 +8,8 @@ let savedContextId;
 // The saved tabs that parking this window would remove from its context, as {id, title}.
 let savedContextDrops = [];
 let savedContextOlder = false;
+// {windows, windowId, drops}: what archiving does when the context has several windows, or null.
+let savedContextArchive = null;
 let savedContextName;
 let savedContextNote = "";
 let savingContext = false;
@@ -647,15 +649,22 @@ function showArchiveDialog() {
   showNamed($("archive-title"), t("archiveTitle", "{0}"), savedContextName);
   archiveDraft = openDraft(`archive:context:${savedContextId}`, savedContextNote);
   $("archive-note").oninput = editDraft($("archive-note"), $("archive-draft"), archiveDraft);
-  showParkLoss($("archive-loss"), savedContextDrops, savedContextOlder, () => openMissingTabs($("archive-dialog")));
+  const {windowId: from, drops} = archivePlan();
+  $("archive-hint").textContent = archiveHint(savedContextArchive?.windows);
+  showParkLoss($("archive-loss"), drops, savedContextOlder && !savedContextArchive, () =>
+    openMissingTabs($("archive-dialog"), from),
+  );
   $("archive-dialog").showModal();
   $("archive-note").focus();
 }
 
+function archivePlan() {
+  return savedContextArchive ?? {windowId, drops: savedContextDrops};
+}
+
 async function archiveThisContext() {
   if (savingContext) return;
-  const name = savedContextName;
-  const params = {contextId: savedContextId, note: $("archive-note").value, ...parkLossParams(savedContextDrops)};
+  const params = {contextId: savedContextId, note: $("archive-note").value, ...parkLossParams(archivePlan().drops)};
   let isStale = false;
   $("archive-dialog").close();
   savingContext = true;
@@ -665,30 +674,32 @@ async function archiveThisContext() {
       await archiveDraft.saving(() => call("context.archive", params));
     } catch (error) {
       isStale = error.code === "savedTabsNotOpen";
-      if (error.code !== "windowNotClosed") throw error;
-      showStillOpen(name);
+      throw error;
     }
   });
   savingContext = false;
   updateSaveButtons();
-  if (isStale && (await refreshDrops())) showArchiveDialog();
+  if (isStale && (await refreshDrops(archivePlan))) showArchiveDialog();
 }
 
 // Closes the question and opens the saved tabs in this window.
-function openMissingTabs(dialog) {
+function openMissingTabs(dialog, from = windowId) {
   dialog.close("");
   return action(async () => {
-    const {opened} = await call("context.open-missing");
+    const {opened} = await call("context.open-missing", {windowId: from});
     showStatus(tp("openedMissingTabs", opened));
   });
 }
 
 // The background found more saved tabs to lose than this page knew. Returns whether it knows them now.
-async function refreshDrops() {
+async function refreshDrops(plan = () => ({drops: savedContextDrops})) {
   const contexts = await call("context.list").catch(() => []);
-  savedContextDrops = contexts.find(context => context.windowId === windowId)?.drops ?? [];
-  if (savedContextDrops.length) statusLine.clear();
-  return savedContextDrops.length > 0;
+  const current = contexts.find(context => context.windowId === windowId);
+  savedContextDrops = current?.drops ?? [];
+  savedContextArchive = current?.archive ?? null;
+  const isKnown = plan().drops.length > 0;
+  if (isKnown) statusLine.clear();
+  return isKnown;
 }
 
 renderKeyCaps($("archive-key"), keySymbols(isMac ? "Meta+Enter" : "Control+Enter"));
@@ -2704,6 +2715,7 @@ async function render() {
   savedContextNote = current?.note ?? "";
   savedContextDrops = current?.drops ?? [];
   savedContextOlder = current?.older === true;
+  savedContextArchive = current?.archive ?? null;
   $("older-window").hidden = !current?.older;
   const contextName = current?.name ?? "";
   if (savedContextName !== contextName) {
@@ -2892,7 +2904,8 @@ function clearNameProblem() {
   nameProblemShown = false;
 }
 
-function showStillOpen(name) {
+function showStillOpen(name, isArchive = false) {
+  if (isArchive) return showNamedStatus(name, mark => t("windowStillOpenArchive", mark), "", "notice");
   showNamedStatus(name, mark => t("windowStillOpen", mark), t("windowStillOpenHint"), "notice");
 }
 
@@ -3124,7 +3137,7 @@ browser.storage.onChanged.addListener((changes, area) => {
 // The background announces every write of a tab's metadata (name, note, parent, folding), whichever page made it.
 browser.runtime.onMessage.addListener(message => {
   if (lastTree.some(tab => tab.tabId === message?.tabNodeChanged)) scheduleRender();
-  if (windowId !== undefined && message?.windowStillOpen === windowId) showStillOpen(message.name);
+  if (windowId !== undefined && message?.windowStillOpen === windowId) showStillOpen(message.name, message.isArchive);
   if (savingContext && message?.waitingForTabs === windowId) showStatus(t("waitingForTabs"));
   if (windowId !== undefined && message?.containersLost === windowId) showLostContainers().catch(showContainerError);
 });

@@ -305,7 +305,9 @@ function openContext(context, replace = false) {
 }
 
 // Runs a command that parks the window of `parked` on its way. It asks first when saved tabs would be lost.
-function parkThrough(parked, label, method, params, saving = save => save()) {
+// `view` gives what counts of a context for the command.
+function parkThrough(context, label, method, params, {saving = save => save(), view = item => item} = {}) {
+  const parked = view(context);
   const lost = parked.drops ?? [];
   const run = async () => {
     let isStale = false;
@@ -315,8 +317,8 @@ function parkThrough(parked, label, method, params, saving = save => save()) {
         throw error;
       }),
     );
-    const known = isStale && (await refreshParked(parked));
-    if (known) parkThrough(known, label, method, params, saving);
+    const known = isStale && (await refreshParked(parked, view));
+    if (known) parkThrough(known, label, method, params, {saving, view});
   };
   if (!lost.length) return run();
   const dialog = $("park-dialog");
@@ -342,10 +344,10 @@ function openMissingTabs(context) {
 }
 
 // The context as it is now, after the background found more saved tabs to lose than this page knew. Null if it finds none.
-async function refreshParked({id}) {
+async function refreshParked({id}, view = item => item) {
   contexts = await call("context.list").catch(() => contexts);
   const context = contexts.find(item => item.id === id);
-  return context?.drops?.length ? context : null;
+  return context && view(context).drops?.length ? context : null;
 }
 
 function contextItem(context) {
@@ -1518,7 +1520,10 @@ function commitNote(note) {
   const {tab, context, group, archive, draft} = step;
   if (archive) {
     const params = {contextId: context.id, note};
-    return parkThrough(context, t("archiveConfirm"), "context.archive", params, save => draft.saving(save));
+    return parkThrough(context, t("archiveConfirm"), "context.archive", params, {
+      saving: save => draft.saving(save),
+      view: item => (item.archive ? {...item, ...item.archive, older: false} : item),
+    });
   }
   const save = () => {
     if (group) return call("group.note.set", {groupId: group.id, note});
@@ -2543,7 +2548,13 @@ function renderPreview() {
     out.push(heading(step.archive ? showNamed(element("span", "title"), t("archiveTitle", "{0}"), title) : title));
     if (step.tab) out.push(element("p", "url", step.tab.url ?? ""));
     if (step.archive)
-      out.push(element("p", "sub", step.context.windowId === null ? t("archiveHint") : t("archiveHintOpen")));
+      out.push(
+        element(
+          "p",
+          "sub",
+          step.context.windowId === null ? t("archiveHint") : archiveHint(step.context.archive?.windows),
+        ),
+      );
     if (step.note === null) {
       out.push(element("p", "sub", t("paletteLoadingNote")));
       preview.replaceChildren(...out);
@@ -3022,7 +3033,9 @@ async function initialize() {
   selection = Array.from(sidebar?.selectedTabs?.() ?? [], ({id, title, url}) => ({id, title, url}));
   loaded = true;
   status.textContent = notice
-    ? `${t("windowStillOpen", notice.name)} ${t("windowStillOpenHint")}`
+    ? notice.isArchive
+      ? t("windowStillOpenArchive", notice.name)
+      : `${t("windowStillOpen", notice.name)} ${t("windowStillOpenHint")}`
     : lost?.tabs
       ? tp("containersLost", lost.tabs)
       : "";

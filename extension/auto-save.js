@@ -363,20 +363,40 @@ async function tabsParkingDrops(windowId, context) {
   let lost = context.tabs.filter(node => !here.has(node.id) && !isEmptyTab(node));
   if (!lost.length) return lost;
   // The context keeps those (`withTabsElsewhere`).
-  const elsewhere = await tabsInOtherWindows(windowId, context.id);
+  const others = await otherWindows(windowId, context.id);
+  const elsewhere = await tabsOf(others);
   lost = lost.filter(({id}) => !elsewhere.has(id));
   if (!isKnown || !known.isCurrent) return lost;
   // Without a list, nobody knows. 0.31.0 also kept a tab that the user dragged to another window and closed there.
   const closed = await closedByUser(windowId);
   if (!closed.isKept) return [];
   const open = await openTabNodeIds();
-  return lost.filter(node => !isClosedByUser(closed, node) && !open.has(node.id));
+  // The user can also have closed a tab in another window of the context, where no save has noticed it yet.
+  const lists = [closed, ...(await Promise.all(others.map(closedByUser)))];
+  return lost.filter(node => !lists.some(list => isClosedByUser(list, node)) && !open.has(node.id));
 }
 
-// Stable IDs of the tabs that the context's other open windows show.
-async function tabsInOtherWindows(windowId, contextId) {
-  const others = (await openWindows()).filter(win => win.id !== windowId && win.contextId === contextId);
-  return others.length ? openTabNodeIds(new Set(others.map(win => win.id))) : new Set();
+async function parkingDropTitles(windowId, context) {
+  return (await tabsParkingDrops(windowId, context)).map(({id, title, url}) => ({id, title: title || url}));
+}
+
+// What a page says about archiving an open context that has several windows, or undefined. Reads and changes nothing.
+async function archivePlan(windows, context, windowId) {
+  const own = windows.filter(win => win.contextId === context.id);
+  if (own.length < 2) return undefined;
+  const isCurrent = ({id}) => savedWindows.get(id)?.contextId === context.id && savedWindows.get(id).isCurrent;
+  const main = own.find(isCurrent) ?? own.find(win => win.id === windowId) ?? own[0];
+  return {windows: own.length, windowId: main.id, drops: await parkingDropTitles(main.id, context)};
+}
+
+// The IDs of the context's other open windows.
+async function otherWindows(windowId, contextId) {
+  return (await openWindows()).flatMap(win => (win.id !== windowId && win.contextId === contextId ? [win.id] : []));
+}
+
+// Stable IDs of the tabs that these windows show.
+async function tabsOf(windowIds) {
+  return windowIds.length ? openTabNodeIds(new Set(windowIds)) : new Set();
 }
 
 // What the user saves of a window, `snapshot`, together with the context's saved tabs that another open window of it still
@@ -384,7 +404,7 @@ async function tabsInOtherWindows(windowId, contextId) {
 async function withTabsElsewhere(windowId, context, snapshot) {
   if (!context.tabs?.length) return snapshot;
   const here = new Set(snapshot.tabs.map(node => node.id));
-  const elsewhere = await tabsInOtherWindows(windowId, context.id);
+  const elsewhere = await tabsOf(await otherWindows(windowId, context.id));
   const kept = new Set(context.tabs.flatMap(({id}) => (elsewhere.has(id) && !here.has(id) ? [id] : [])));
   if (!kept.size) return snapshot;
   const gone = new Set(context.tabs.flatMap(({id}) => (kept.has(id) ? [] : [id])));

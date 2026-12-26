@@ -621,8 +621,7 @@ async function submitAction(client, params, handle = {}) {
   const {snapshots, steps, state} = await actionSteps(normalized, {}, clientCanSee);
   // Only the user can agree to lose saved tabs that an older window doesn't have.
   for (const {type, contextId} of normalized) {
-    const live = type === "archive" && (await openWindows()).find(win => win.contextId === contextId);
-    if (live) await checkParkingDrops(live.id, (await contexts())[contextId]);
+    if (type === "archive") await checkArchiveDrops(contextId);
   }
   const id = apiId();
   const record = {

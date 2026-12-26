@@ -35,7 +35,7 @@ Every error says what to do next. Follow it.
 
 ## Changes
 
-Read the operation schema at https://pimlock.github.io/firefox-context-tree/integrations/actions/ before preparing a batch. The operations are `move`, `close`, `note`, `reparent` and `archive`. `archive` takes a `context` and an optional `note` (it replaces the context's note), saves the whole context and closes its window. You cannot see or restore archived contexts afterwards; only the user can, in Firefox. Context references are exact names or stable IDs. Tab references are the stable tab IDs from `context` or `search`, not Firefox's own tab IDs. A batch has at most 100 operations.
+Read the operation schema at https://pimlock.github.io/context-tree/integrations/actions/ before preparing a batch. The operations are `move`, `close`, `note`, `reparent` and `archive`. `archive` takes a `context` and an optional `note` (it replaces the context's note), saves the whole context and closes its window. You cannot see or restore archived contexts afterwards; only the user can, in Firefox. Context references are exact names or stable IDs. Tab references are the stable tab IDs from `context` or `search`, not Firefox's own tab IDs. A batch has at most 100 operations.
 
 A complete context move can use names without reading its tabs first:
 

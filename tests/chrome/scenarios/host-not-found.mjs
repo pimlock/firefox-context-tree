@@ -5,7 +5,7 @@ import {spawn} from "node:child_process";
 import {chmodSync, existsSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
 
-const SCRIPT = "curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s -- --browser chromium";
+const SCRIPT = "curl -fsSL https://pimlock.github.io/context-tree/install.sh | sh -s -- --browser chromium";
 const SETUP = "~/.local/bin/context-tree setup --browser chromium";
 // Before a host has said which command starts it.
 const DOCTOR = "~/.local/bin/context-tree doctor --browser chromium";

@@ -15,7 +15,7 @@ test('the site deploys again when the install script changes', () => {
 });
 
 test('every install instruction points at the copy on the site', () => {
-  const url = 'https://pimlock.github.io/firefox-context-tree/install.sh';
+  const url = 'https://pimlock.github.io/context-tree/install.sh';
   for (const file of ['../../README.md', '../../scripts/install.sh', '../src/content/docs/integrations/cli-and-read-only.mdx']) {
     const text = read(file);
     assert.ok(text.includes(`curl -fsSL ${url} | sh`), `${file} does not use ${url}`);

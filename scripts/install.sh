@@ -1,14 +1,14 @@
 #!/bin/sh
 # Installs the context-tree command from a GitHub release into ~/.local/bin, without sudo, and registers it
 # with Firefox, or with the browser that --browser names.
-#   curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh
-#   curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s v1.4.0   # a specific release (default: the latest)
-#   curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s -- --browser chrome   # or chromium, for the Chrome build
+#   curl -fsSL https://pimlock.github.io/context-tree/install.sh | sh
+#   curl -fsSL https://pimlock.github.io/context-tree/install.sh | sh -s v1.4.0   # a specific release (default: the latest)
+#   curl -fsSL https://pimlock.github.io/context-tree/install.sh | sh -s -- --browser chrome   # or chromium, for the Chrome build
 # Environment: CONTEXT_TREE_BIN_DIR (default ~/.local/bin), CONTEXT_TREE_SKIP_REGISTER=1 to skip `context-tree setup --no-pair`,
-# CONTEXT_TREE_RELEASES (default https://github.com/pimlock/firefox-context-tree/releases) to use a mirror.
+# CONTEXT_TREE_RELEASES (default https://github.com/pimlock/context-tree/releases) to use a mirror.
 set -eu
 
-repo_releases="${CONTEXT_TREE_RELEASES:-https://github.com/pimlock/firefox-context-tree/releases}"
+repo_releases="${CONTEXT_TREE_RELEASES:-https://github.com/pimlock/context-tree/releases}"
 bin_dir="${CONTEXT_TREE_BIN_DIR:-$HOME/.local/bin}"
 tag=latest
 browser=firefox

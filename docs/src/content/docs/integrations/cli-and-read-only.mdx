@@ -20,7 +20,7 @@ Your terminal, AI agents, and the MCP server share one pairing (`cli`); Alfred p
    ```
    On macOS or Linux without Homebrew:
    ```sh
-   curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh
+   curl -fsSL https://pimlock.github.io/context-tree/install.sh | sh
    ```
 
 2. **Register and pair with Firefox.** After Homebrew:
@@ -43,10 +43,10 @@ Your terminal, AI agents, and the MCP server share one pairing (`cli`); Alfred p
 
 The install script downloads the latest release to `~/.local/bin`, verifies its SHA-256 checksum, and registers it with Firefox (`context-tree setup --no-pair`).
 
-- **Pin a specific version:** `curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s v1.4.0`
+- **Pin a specific version:** `curl -fsSL https://pimlock.github.io/context-tree/install.sh | sh -s v1.4.0`
 - **Change install directory:** set `CONTEXT_TREE_BIN_DIR` (and use that folder's full path if it isn't on your `PATH`)
 - **Skip Firefox registration:** set `CONTEXT_TREE_SKIP_REGISTER=1`
-- **Register with another browser instead**, for the experimental Chrome build: `curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s -- --browser chrome` (or `chromium`)
+- **Register with another browser instead**, for the experimental Chrome build: `curl -fsSL https://pimlock.github.io/context-tree/install.sh | sh -s -- --browser chrome` (or `chromium`)
 
 The remaining examples on this page use the short name `context-tree`, which requires its folder on your `PATH`; otherwise use the full path. `setup` and other commands print the full path in their next steps whenever the short name won't work, and Settings shows the path of the installed host once it has connected.
 
@@ -64,7 +64,7 @@ It also replaces older registrations and removes legacy Python bridge files from
 
 Re-run `context-tree setup` anytime to repair a broken registration—an existing paired client stays paired. Use `--no-pair` to register without pairing, `--no-wait` to exit instead of waiting for Firefox, or `context-tree setup --remove` to remove the registration.
 
-`setup` and `doctor` are for Firefox unless you add `--browser chrome` or `--browser chromium`, for the [experimental Chrome build](https://github.com/pimlock/firefox-context-tree/blob/main/chrome/README.md#native-host).
+`setup` and `doctor` are for Firefox unless you add `--browser chrome` or `--browser chromium`, for the [experimental Chrome build](https://github.com/pimlock/context-tree/blob/main/chrome/README.md#native-host).
 
 </details>
 

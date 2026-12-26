@@ -5,7 +5,7 @@
 <h1 align="center">Context Tree</h1>
 
 <p align="center">
-  <a href="https://github.com/pimlock/firefox-context-tree/actions/workflows/ci.yml"><img src="https://github.com/pimlock/firefox-context-tree/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
+  <a href="https://github.com/pimlock/context-tree/actions/workflows/ci.yml"><img src="https://github.com/pimlock/context-tree/actions/workflows/ci.yml/badge.svg" alt="CI" /></a>
   <!-- Docs and Firefox Add-on badges will go here -->
 </p>
 
@@ -32,7 +32,7 @@ Context Tree treats each Firefox window as a **named context** backed by a colla
 
 Context Tree is distributed as a signed unlisted Firefox add-on with automatic updates:
 
-1. Open [GitHub Releases](https://github.com/pimlock/firefox-context-tree/releases/latest) in Firefox and click the latest `.xpi` file — Firefox will download it and prompt to install. (Fallback: open `about:addons` → gear menu → **Install Add-on From File…** and select the downloaded `.xpi`.)
+1. Open [GitHub Releases](https://github.com/pimlock/context-tree/releases/latest) in Firefox and click the latest `.xpi` file — Firefox will download it and prompt to install. (Fallback: open `about:addons` → gear menu → **Install Add-on From File…** and select the downloaded `.xpi`.)
 2. Open **Context Tree** from the Firefox sidebar and name your window.
 
 For the CLI, AI agents and Alfred, install the `context-tree` command and set it up.
@@ -47,15 +47,15 @@ context-tree setup
 On Linux:
 
 ```sh
-curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh
+curl -fsSL https://pimlock.github.io/context-tree/install.sh | sh
 ~/.local/bin/context-tree setup
 ```
 
-See [Command line & client pairing](https://pimlock.github.io/firefox-context-tree/integrations/cli-and-read-only/) and [Working with AI agents](https://pimlock.github.io/firefox-context-tree/integrations/agents/).
+See [Command line & client pairing](https://pimlock.github.io/context-tree/integrations/cli-and-read-only/) and [Working with AI agents](https://pimlock.github.io/context-tree/integrations/agents/).
 
 ## Documentation & Contributing
 
-- **[User docs](https://pimlock.github.io/firefox-context-tree/)** (source in [`docs/`](docs/src/content/docs/)): why Context Tree, quick start, core concepts, sidebar & palette guides, working with AI agents, Alfred, reference, and FAQ.
+- **[User docs](https://pimlock.github.io/context-tree/)** (source in [`docs/`](docs/src/content/docs/)): why Context Tree, quick start, core concepts, sidebar & palette guides, working with AI agents, Alfred, reference, and FAQ.
 - **Contributing** ([`CONTRIBUTING.md`](CONTRIBUTING.md)): local Firefox testing, automated checks, docs site setup, and releases. Internal engineering docs live in [`contribute/`](contribute/).
 
 ## Acknowledgments

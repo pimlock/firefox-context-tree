@@ -1,6 +1,7 @@
 "use strict";
 
 const assert = require("node:assert/strict");
+const {execFileSync} = require("node:child_process");
 const {readFileSync, readdirSync} = require("node:fs");
 const {join} = require("node:path");
 const {test} = require("node:test");
@@ -9,7 +10,7 @@ const release = require("../scripts/release.js");
 
 const ROOT = join(__dirname, "..");
 const SHA = "a".repeat(64);
-const LINK = "https://github.com/pimlock/firefox-context-tree/releases/download/v0.5.0/context_tree-0.5.0.xpi";
+const LINK = "https://github.com/pimlock/context-tree/releases/download/v0.5.0/context_tree-0.5.0.xpi";
 
 test("release versions are plain X.Y.Z integers that Firefox accepts", () => {
   assert.deepEqual(release.parseVersion("1.20.3"), [1, 20, 3]);
@@ -83,7 +84,7 @@ test("the manifest keeps its update_url so signed builds keep updating", () => {
   const manifest = JSON.parse(readFileSync(join(ROOT, "extension", "manifest.json"), "utf8"));
   assert.equal(
     manifest.browser_specific_settings.gecko.update_url,
-    "https://pimlock.github.io/firefox-context-tree/updates.json",
+    "https://pimlock.github.io/context-tree/updates.json",
   );
 });
 
@@ -134,6 +135,11 @@ test("the release workflow keeps AMO secrets and write access in separate jobs",
   // Third-party code in the release jobs is pinned to a commit.
   for (const use of workflow.match(/uses: \S+/g)) assert.match(use, /@[0-9a-f]{40}$/, use);
   assert.doesNotMatch(workflow, /set -x/);
+});
+
+test("no file uses the repository's old name, whose links do not reach this repository", () => {
+  const files = execFileSync("git", ["grep", "-lIF", "firefox-context-tree"], {cwd: ROOT, encoding: "utf8"});
+  assert.deepEqual(files.trim().split("\n"), ["CONTRIBUTING.md", "tests/test_release.js"]);
 });
 
 test("the next version follows Conventional Commits since the last release", () => {

@@ -3,7 +3,7 @@
 // Generated from api/v3.schema.json by scripts/api-schema.js. Do not edit.
 const API_SCHEMA = JSON.parse(String.raw`{
   "$schema": "https://json-schema.org/draft/2020-12/schema",
-  "$id": "https://pimlock.github.io/firefox-context-tree/api/v3.schema.json",
+  "$id": "https://pimlock.github.io/context-tree/api/v3.schema.json",
   "title": "Context Tree local API, protocol 3",
   "description": "Requests and replies on the local socket, one JSON object per line. The host checks the envelope and passes params and results through; the extension checks params against the definition its method names, and owns pairing, scopes and approval.",
   "methods": {

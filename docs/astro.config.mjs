@@ -2,7 +2,7 @@ import { defineConfig } from 'astro/config';
 import starlight from '@astrojs/starlight';
 import { sidebar } from './src/sidebar.js';
 
-const base = process.env.DOCS_BASE || '/firefox-context-tree';
+const base = process.env.DOCS_BASE || '/context-tree';
 
 export default defineConfig({
   site: 'https://pimlock.github.io',
@@ -31,7 +31,7 @@ export default defineConfig({
         {
           icon: 'github',
           label: 'GitHub',
-          href: 'https://github.com/pimlock/firefox-context-tree',
+          href: 'https://github.com/pimlock/context-tree',
         },
       ],
       sidebar,

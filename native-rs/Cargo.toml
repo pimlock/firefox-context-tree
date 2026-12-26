@@ -5,8 +5,8 @@ edition = "2024"
 rust-version = "1.89"
 description = "Native messaging bridge, CLI and MCP server for the Context Tree Firefox extension"
 license = "Apache-2.0"
-repository = "https://github.com/pimlock/firefox-context-tree"
-homepage = "https://pimlock.github.io/firefox-context-tree/"
+repository = "https://github.com/pimlock/context-tree"
+homepage = "https://pimlock.github.io/context-tree/"
 publish = false
 
 [features]

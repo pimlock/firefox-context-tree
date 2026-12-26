@@ -19,6 +19,16 @@ browser.windows.onRemoved.addListener(windowId => {
   for (const [tabId, id] of leavingTabs) if (id === windowId) leavingTabs.delete(tabId);
 });
 
+// Native ID of each open tab that has changed windows -> the window that it went to last.
+const newWindowIds = new Map();
+browser.tabs.onAttached.addListener((tabId, {newWindowId}) => newWindowIds.set(tabId, newWindowId));
+browser.tabs.onRemoved.addListener(tabId => newWindowIds.delete(tabId));
+
+// Whether the tab, which was in the window, has closed or gone to another one.
+function hasLeftWindow({tabId}, windowId) {
+  return removedTabIds.has(tabId) || (newWindowIds.get(tabId) ?? windowId) !== windowId;
+}
+
 // Waits until the closed tabs of the window have left the strip, before tabs move or open there at an index. The tree
 // doesn't have them, so until then its indexes are too low for Firefox. Costs nothing if no tab has closed since the last
 // call.

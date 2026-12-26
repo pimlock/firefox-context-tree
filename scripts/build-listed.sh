@@ -14,8 +14,12 @@ git ls-files -z extension | tar --null -T - -cf - | tar -xf - -C "$work"
 if [ "$tag" = --check ]; then
   node scripts/release.js listed-manifest >"$work/extension/manifest.json"
 else
-  # AMO takes a version number once, over listed and unlisted versions together.
+  # AMO takes a version number once, over listed and unlisted versions together, so this is not the checked-out release's.
   version="$(node scripts/release.js tag-version "$tag")"
+  if ! git diff --quiet HEAD -- extension; then
+    echo "extension/ has uncommitted changes, which would go into the package. Commit or restore them first." >&2
+    exit 1
+  fi
   node scripts/release.js listed-manifest "$tag" >"$work/extension/manifest.json"
 fi
 

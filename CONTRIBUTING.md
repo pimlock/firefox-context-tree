@@ -257,14 +257,14 @@ To retry a failed run, open **Actions → Release → Run workflow** and select 
 
 ### Build for the add-on store
 
-Releases are signed as *unlisted*: they carry `update_url` and update from GitHub Pages. A build that addons.mozilla.org lists and updates itself may not have `update_url`. This makes one from the checked-out tag, without changing the checkout, and lints it by the rules for listed add-ons:
+Releases are signed as *unlisted*: they carry `update_url` and update from GitHub Pages. A build that addons.mozilla.org lists and updates itself may not have `update_url`. This makes one from the checked-out release, without changing the checkout, and lints it by the rules for listed add-ons. AMO takes a version number once over both channels, so give the build a number that no release has:
 
 ```sh
-git switch --detach vX.Y.Z
-scripts/build-listed.sh vX.Y.Z   # dist/context_tree-X.Y.Z-listed.zip
+git switch --detach v0.32.0        # the code of this release
+scripts/build-listed.sh v0.32.1    # dist/context_tree-0.32.1-listed.zip
 ```
 
-The script uploads nothing and the release workflow does not use it. AMO takes a version number once over both channels, so a version that was released as unlisted can't be listed under the same number.
+It stops when files in `extension/` have uncommitted changes. It uploads nothing, and the release workflow does not use it.
 
 ### One-time repository setup
 

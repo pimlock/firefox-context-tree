@@ -13,7 +13,7 @@ A context is either **open** or **parked**:
 
 A window without a name is an **unnamed window**. It works as in Firefox without Context Tree, and its tabs aren't saved.
 
-[More about contexts](https://pimlock.github.io/firefox-context-tree/guides/contexts.md)
+[More about contexts](https://pimlock.github.io/context-tree/guides/contexts.md)
 
 ## Moving between contexts
 
@@ -30,12 +30,12 @@ The sidebar shows the tabs of a window as a **tree**. A tab that you open from a
 - A **tab group** is one of Firefox's own tab groups. It has a name and a color, and holds tabs or whole branches.
 - A **note** is a short text of yours on a tab, a group or a context.
 
-[More about the tab tree](https://pimlock.github.io/firefox-context-tree/guides/tab-tree.md)
+[More about the tab tree](https://pimlock.github.io/context-tree/guides/tab-tree.md)
 
 ## The command palette
 
-The **command palette** is the search window of Context Tree. It finds contexts and tabs, and has a command for almost everything you can do. [More about the palette](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md)
+The **command palette** is the search window of Context Tree. It finds contexts and tabs, and has a command for almost everything you can do. [More about the palette](https://pimlock.github.io/context-tree/guides/command-palette.md)
 
 ## Tools
 
-A **tool** is another program on your computer that you allow to use Context Tree, such as an AI agent. You need none, and nothing is connected until you turn it on. [Work with an AI agent](https://pimlock.github.io/firefox-context-tree/integrations/agents.md)
+A **tool** is another program on your computer that you allow to use Context Tree, such as an AI agent. You need none, and nothing is connected until you turn it on. [Work with an AI agent](https://pimlock.github.io/context-tree/integrations/agents.md)

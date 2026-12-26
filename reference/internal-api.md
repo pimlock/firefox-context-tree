@@ -2,7 +2,7 @@
 
 > The messages that Context Tree's own pages send to its background script, for people who work on its code.
 
-This page is for people who work on Context Tree's code. Other programs can't use these methods. They use the [local API](https://pimlock.github.io/firefox-context-tree/reference/api.md).
+This page is for people who work on Context Tree's code. Other programs can't use these methods. They use the [local API](https://pimlock.github.io/context-tree/reference/api.md).
 
 These methods are available only to Context Tree's own Firefox pages (sidebar, palette, settings). A failed call returns `{ok: false, error, code, params}`: `error` is the English message, and `code` and `params` identify it for translation (see `extension/errors.js`). The local socket returns only `error`.
 

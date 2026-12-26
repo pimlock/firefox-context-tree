@@ -2,7 +2,7 @@
 
 > Install the context-tree command, allow it in Firefox, and read your contexts from a terminal.
 
-`context-tree` is a small program for the terminal, for macOS and Linux. It connects other tools with Context Tree: your terminal, [AI agents](https://pimlock.github.io/firefox-context-tree/integrations/agents.md) and [Alfred](https://pimlock.github.io/firefox-context-tree/integrations/alfred.md). You don't need it for anything in Firefox itself.
+`context-tree` is a small program for the terminal, for macOS and Linux. It connects other tools with Context Tree: your terminal, [AI agents](https://pimlock.github.io/context-tree/integrations/agents.md) and [Alfred](https://pimlock.github.io/context-tree/integrations/alfred.md). You don't need it for anything in Firefox itself.
 
 Each tool has a name and its own access. Your terminal and your agents share the name `cli`, which Firefox shows as **Command line**. Alfred has the name `alfred`.
 
@@ -16,7 +16,7 @@ Each tool has a name and its own access. Your terminal and your agents share the
    ```
    On macOS or Linux without Homebrew:
    ```sh
-   curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh
+   curl -fsSL https://pimlock.github.io/context-tree/install.sh | sh
    ```
 
 2. **Connect it with Firefox.** After Homebrew:
@@ -37,10 +37,10 @@ Each tool has a name and its own access. Your terminal and your agents share the
 
 The script downloads the latest version to `~/.local/bin`, checks its SHA-256 checksum, and registers it with Firefox (`context-tree setup --no-pair`).
 
-- **A certain version:** `curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s v1.4.0`
+- **A certain version:** `curl -fsSL https://pimlock.github.io/context-tree/install.sh | sh -s v1.4.0`
 - **Another folder:** set `CONTEXT_TREE_BIN_DIR`
 - **Without registering it:** set `CONTEXT_TREE_SKIP_REGISTER=1`
-- **For the experimental Chrome version:** `curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s -- --browser chrome` (or `chromium`)
+- **For the experimental Chrome version:** `curl -fsSL https://pimlock.github.io/context-tree/install.sh | sh -s -- --browser chrome` (or `chromium`)
 
 The examples on this page use the short name `context-tree`. It works if its folder is on your `PATH`. If not, use the full path. The commands themselves print the full path when it is needed, and Settings shows it once the program has connected.
 
@@ -53,9 +53,9 @@ The examples on this page use the short name `context-tree`. It works if its fol
 
 It also replaces older ones, and removes the files of the old Python bridge from `~/.context-tree`.
 
-Run `context-tree setup` again to repair the connection. Tools you approved stay approved. `--no-pair` only registers the program, `--no-wait` doesn't wait for Firefox, and `context-tree setup --remove` removes the file. [Remove everything](https://pimlock.github.io/firefox-context-tree/help/privacy.md#remove-everything) has the rest.
+Run `context-tree setup` again to repair the connection. Tools you approved stay approved. `--no-pair` only registers the program, `--no-wait` doesn't wait for Firefox, and `context-tree setup --remove` removes the file. [Remove everything](https://pimlock.github.io/context-tree/help/privacy.md#remove-everything) has the rest.
 
-`setup` and `doctor` are for Firefox, unless you add `--browser chrome` or `--browser chromium` for the [experimental Chrome version](https://github.com/pimlock/firefox-context-tree/blob/main/chrome/README.md#native-host).
+`setup` and `doctor` are for Firefox, unless you add `--browser chrome` or `--browser chromium` for the [experimental Chrome version](https://github.com/pimlock/context-tree/blob/main/chrome/README.md#native-host).
 
 ## Approve a tool
 
@@ -73,7 +73,7 @@ Run `context-tree setup` again to repair the connection. Tools you approved stay
    - **All contexts, now and later**, or only the ones you tick.
    - **Parked contexts too**: also read them while they are parked. Reading doesn't open them.
    - **Tab notes**: also read your notes.
-   - **Changes to tabs**: **Read only**, **Ask first** or **Don’t ask**. See [Changes and approval](https://pimlock.github.io/firefox-context-tree/integrations/actions.md).
+   - **Changes to tabs**: **Read only**, **Ask first** or **Don’t ask**. See [Changes and approval](https://pimlock.github.io/context-tree/integrations/actions.md).
 
 4. **Click Approve.** The first time, Firefox asks for its permission as well. Choose **Allow**. If you choose **Deny**, the tool is not approved, and you can click **Approve** again.
 
@@ -103,11 +103,11 @@ context-tree open CONTEXT           # go to a context, and open it if it is park
 
 `contexts` shows each context's state, number of tabs, name and ID. `context` shows each tab's title, site, ID and note, if notes are allowed, and marks the active and pinned tabs. A tab that failed to load has its earlier title and **(couldn't load)**.
 
-Add `--json` for output that programs can read. `context-tree help` lists everything. To change tabs, see [Changes and approval](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#propose-a-change).
+Add `--json` for output that programs can read. `context-tree help` lists everything. To change tabs, see [Changes and approval](https://pimlock.github.io/context-tree/integrations/actions.md#propose-a-change).
 
 ## Change or remove access
 
-[**Settings → Tools and agents**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#what-each-tool-can-do) lists every approved tool. A change works at once, also for a request that is running:
+[**Settings → Tools and agents**](https://pimlock.github.io/context-tree/reference/settings.md#what-each-tool-can-do) lists every approved tool. A change works at once, also for a request that is running:
 
 - Click **Read only**, **Ask first** or **Don’t ask**.
 - Click the line below to choose other contexts, or kinds of changes that need no approval.

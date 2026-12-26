@@ -12,17 +12,17 @@ Context Tree is what I built to get out of that.
 
 ## What it does
 
-**A window for each task.** Name a window, and it becomes a [context](https://pimlock.github.io/firefox-context-tree/guides/contexts.md). When you are done for today, park it: its tabs are saved and the window closes. Open it tomorrow, and your tabs are back, in the same tree. Contexts you don't need for a long time can go to the [archive](https://pimlock.github.io/firefox-context-tree/guides/contexts.md#archive).
+**A window for each task.** Name a window, and it becomes a [context](https://pimlock.github.io/context-tree/guides/contexts.md). When you are done for today, park it: its tabs are saved and the window closes. Open it tomorrow, and your tabs are back, in the same tree. Contexts you don't need for a long time can go to the [archive](https://pimlock.github.io/context-tree/guides/contexts.md#archive).
 
-**Tabs that remember where they came from.** A link you open appears [under its page](https://pimlock.github.io/firefox-context-tree/guides/tab-tree.md), so you see how you got there. Collapse what you don't need now, move a whole branch, or close it at once, and bring it back if you change your mind.
+**Tabs that remember where they came from.** A link you open appears [under its page](https://pimlock.github.io/context-tree/guides/tab-tree.md), so you see how you got there. Collapse what you don't need now, move a whole branch, or close it at once, and bring it back if you change your mind.
 
-**Notes for later you.** Write [why you kept a tab](https://pimlock.github.io/firefox-context-tree/guides/names-and-notes.md), give it a shorter name, and see how long it has been open.
+**Notes for later you.** Write [why you kept a tab](https://pimlock.github.io/context-tree/guides/names-and-notes.md), give it a shorter name, and see how long it has been open.
 
-**Firefox's own features, in the tree.** [Tab groups, split views and containers](https://pimlock.github.io/firefox-context-tree/guides/groups-and-containers.md) show in the sidebar and work together with it. Pinned tabs stay at the top.
+**Firefox's own features, in the tree.** [Tab groups, split views and containers](https://pimlock.github.io/context-tree/guides/groups-and-containers.md) show in the sidebar and work together with it. Pinned tabs stay at the top.
 
-**One search for everything.** The [command palette](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md) finds open and parked tabs, contexts, bookmarks and closed tabs, and has a command for almost everything you can do. It works [from the keyboard](https://pimlock.github.io/firefox-context-tree/guides/keyboard-shortcuts.md).
+**One search for everything.** The [command palette](https://pimlock.github.io/context-tree/guides/command-palette.md) finds open and parked tabs, contexts, bookmarks and closed tabs, and has a command for almost everything you can do. It works [from the keyboard](https://pimlock.github.io/context-tree/guides/keyboard-shortcuts.md).
 
-**Fewer tabs to look after.** [Your tabs in numbers](https://pimlock.github.io/firefox-context-tree/guides/your-tabs.md) shows pages that are open twice and the sites with the most tabs. Tabs you don't use can give their memory back without leaving the tree.
+**Fewer tabs to look after.** [Your tabs in numbers](https://pimlock.github.io/context-tree/guides/your-tabs.md) shows pages that are open twice and the sites with the most tabs. Tabs you don't use can give their memory back without leaving the tree.
 
 It looks right in Firefox's light and dark themes, and speaks English and Polish.
 
@@ -35,12 +35,12 @@ If you use an AI agent on your computer, it can tidy up for you: "close the tabs
 
 Without asking, it can also go to a tab or context it may read, and open it if it is parked.
 
-This is optional and off until you turn it on. [Work with an AI agent](https://pimlock.github.io/firefox-context-tree/integrations/agents.md)
+This is optional and off until you turn it on. [Work with an AI agent](https://pimlock.github.io/context-tree/integrations/agents.md)
 
 ## What it isn't
 
-- **It doesn't sync.** Your contexts stay in this Firefox, on this computer. See [Privacy](https://pimlock.github.io/firefox-context-tree/help/privacy.md).
+- **It doesn't sync.** Your contexts stay in this Firefox, on this computer. See [Privacy](https://pimlock.github.io/context-tree/help/privacy.md).
 - **It isn't a backup.** If you remove Context Tree, what it saved is gone.
 - **It doesn't keep the inside of a page.** A tab that comes back loads its page again. Text you had typed, the place you had scrolled to, and the Back button's history are not kept.
 
-Ready? [Install it and name your first window](https://pimlock.github.io/firefox-context-tree/getting-started/installation.md).
+Ready? [Install it and name your first window](https://pimlock.github.io/context-tree/getting-started/installation.md).

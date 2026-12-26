@@ -46,7 +46,7 @@ A tool is another program on your computer, such as an AI agent or Alfred. There
 - your notes, if you allow that too
 - parked contexts, if you allow that too
 
-Addresses are cut off at `?` and `#`, because that part can hold secrets. A tab whose address has a user name or password in it is left out. A tool never gets unnamed or private windows, archived contexts, or what is on a page. [The full list](https://pimlock.github.io/firefox-context-tree/integrations/cli-and-read-only.md#what-a-tool-can-read)
+Addresses are cut off at `?` and `#`, because that part can hold secrets. A tab whose address has a user name or password in it is left out. A tool never gets unnamed or private windows, archived contexts, or what is on a page. [The full list](https://pimlock.github.io/context-tree/integrations/cli-and-read-only.md#what-a-tool-can-read)
 
 > **Caution**
 >
@@ -68,12 +68,12 @@ In **Settings → Tools and agents**, click **Remove access** for one tool, or t
 
 ## Delete something
 
-- **A context:** find it in the [command palette](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md#close-park-and-delete) or on the [Archive page](https://pimlock.github.io/firefox-context-tree/guides/contexts.md#archive) and choose **Delete…**. An open context has to be parked first.
+- **A context:** find it in the [command palette](https://pimlock.github.io/context-tree/guides/command-palette.md#close-park-and-delete) or on the [Archive page](https://pimlock.github.io/context-tree/guides/contexts.md#archive) and choose **Delete…**. An open context has to be parked first.
 - **A note:** save it empty. A copy can stay with a tab or window you closed before, until Firefox forgets it, and in a tool's request, until newer ones replace it.
 
 ## Remove everything
 
-In Firefox, open the **Add-ons Manager** (`about:addons`), click **⋯** next to Context Tree, and choose **Remove**. Firefox deletes what Context Tree stored: contexts, archive, notes and settings. **This can't be undone.** [Keep what you still need](https://pimlock.github.io/firefox-context-tree/help/faq.md#what-happens-to-my-contexts-if-i-remove-context-tree) first.
+In Firefox, open the **Add-ons Manager** (`about:addons`), click **⋯** next to Context Tree, and choose **Remove**. Firefox deletes what Context Tree stored: contexts, archive, notes and settings. **This can't be undone.** [Keep what you still need](https://pimlock.github.io/context-tree/help/faq.md#what-happens-to-my-contexts-if-i-remove-context-tree) first.
 
 Tabs that are open, and tabs and windows you closed lately, parked ones too, keep their names, notes, times and places in the tree in Firefox's own session data until Firefox forgets them.
 
@@ -91,4 +91,4 @@ Without Homebrew, delete `~/.local/bin/context-tree` instead of the second line.
 
 Context Tree is open source: the GitHub sign at the top of this page leads to its code. Firefox lists what an add-on may do in the **Add-ons Manager**, under **Permissions and data**.
 
-If you have a question, [ask on GitHub](https://pimlock.github.io/firefox-context-tree/help/faq.md#something-else-is-wrong). What you write there is public.
+If you have a question, [ask on GitHub](https://pimlock.github.io/context-tree/help/faq.md#something-else-is-wrong). What you write there is public.

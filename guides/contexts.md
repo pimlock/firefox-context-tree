@@ -10,7 +10,7 @@ A context is a window with a name, and its tabs. This page is about naming, putt
 
 Click the pencil at the top of the sidebar, type a name, and press <kbd>Enter</kbd>. To change the name, click the pencil again.
 
-To start with an empty window, run **New context** in the [command palette](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md).
+To start with an empty window, run **New context** in the [command palette](https://pimlock.github.io/context-tree/guides/command-palette.md).
 
 **Where the name shows**
 
@@ -32,7 +32,7 @@ Firefox opens new windows without the sidebar. If it is missing, press <kbd>Cont
 >
 > Parking closes pages. Text that you typed into a page and didn't send is lost, so finish or copy it first.
 
-If you'd rather not be asked each time, turn off [**Ask before parking a context**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#tabs-and-contexts).
+If you'd rather not be asked each time, turn off [**Ask before parking a context**](https://pimlock.github.io/context-tree/reference/settings.md#tabs-and-contexts).
 
 ## What is saved on its own
 

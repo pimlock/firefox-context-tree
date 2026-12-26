@@ -6,12 +6,12 @@
 
 ## Set it up
 
-1. Install the [`context-tree` command](https://pimlock.github.io/firefox-context-tree/integrations/cli-and-read-only.md#install):
+1. Install the [`context-tree` command](https://pimlock.github.io/context-tree/integrations/cli-and-read-only.md#install):
    ```sh
    brew install pimlock/tap/context-tree
    context-tree setup
    ```
-2. Download `Firefox-Contexts.alfredworkflow` from the [latest version](https://github.com/pimlock/firefox-context-tree/releases/latest) and open it. Alfred asks to import it.
+2. Download `Firefox-Contexts.alfredworkflow` from the [latest version](https://github.com/pimlock/context-tree/releases/latest) and open it. Alfred asks to import it.
 3. Type `bw` in Alfred and press <kbd>Return</kbd> on **Pair Alfred with Context Tree**. Alfred shows a code.
 4. In Firefox, open **Settings → Tools and agents** in Context Tree. Check that the code is the same, choose the contexts Alfred may see, and click **Approve**. If Firefox asks for its permission, click **Allow**.
 
@@ -45,9 +45,9 @@ Each **tab** in `bwt` shows its context, the tabs above it, its note, and when y
 
 ## Change tabs from Alfred
 
-At first, Alfred can only read. The first time you close or move a tab, or write a note, it offers to ask for more. Press <kbd>Return</kbd>, and approve the new code in [**Settings → Tools and agents**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#what-each-tool-can-do) with **Ask first**.
+At first, Alfred can only read. The first time you close or move a tab, or write a note, it offers to ask for more. Press <kbd>Return</kbd>, and approve the new code in [**Settings → Tools and agents**](https://pimlock.github.io/context-tree/reference/settings.md#what-each-tool-can-do) with **Ask first**.
 
-After that, each change shows a code in large type and waits until you [approve it in Firefox](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#approve-a-request). You can let Alfred make some kinds of changes [without asking](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#for-one-tool).
+After that, each change shows a code in large type and waits until you [approve it in Firefox](https://pimlock.github.io/context-tree/integrations/actions.md#approve-a-request). You can let Alfred make some kinds of changes [without asking](https://pimlock.github.io/context-tree/integrations/actions.md#for-one-tool).
 
 **What Alfred doesn't show**
 

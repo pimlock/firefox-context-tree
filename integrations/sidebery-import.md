@@ -2,4 +2,4 @@
 
 Its content is now here:
 
-- [Install and first steps](https://pimlock.github.io/firefox-context-tree/getting-started/installation.md)
+- [Install and first steps](https://pimlock.github.io/context-tree/getting-started/installation.md)

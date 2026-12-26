@@ -2,13 +2,13 @@
 
 > The local API (protocol 3) that the context-tree command, its MCP server and Alfred use, for programs of your own.
 
-This page is for programmers. To use Context Tree from a script, the [`context-tree` command](https://pimlock.github.io/firefox-context-tree/integrations/cli-and-read-only.md) with `--json` is easier.
+This page is for programmers. To use Context Tree from a script, the [`context-tree` command](https://pimlock.github.io/context-tree/integrations/cli-and-read-only.md) with `--json` is easier.
 
 ## Local API (protocol 3)
 
 Programs, called **clients** here, reach Context Tree through the `context-tree` host. Firefox starts the host over native messaging, and the host listens on a Unix socket. The `context-tree` command, its MCP server and the Alfred workflow all speak this protocol, and you can write your own client.
 
-[`api/v3.schema.json`](https://github.com/pimlock/firefox-context-tree/blob/main/api/v3.schema.json) is the source of truth: a JSON Schema for the envelope, every method's params and result, and the error codes. [`api/README.md`](https://github.com/pimlock/firefox-context-tree/blob/main/api/README.md) describes the transport. This page summarises both.
+[`api/v3.schema.json`](https://github.com/pimlock/context-tree/blob/main/api/v3.schema.json) is the source of truth: a JSON Schema for the envelope, every method's params and result, and the error codes. [`api/README.md`](https://github.com/pimlock/context-tree/blob/main/api/README.md) describes the transport. This page summarises both.
 
 To try a method without writing code, send one raw request and print every reply line:
 
@@ -91,7 +91,7 @@ Generate a random 32-byte token, keep it secret, and send only its SHA-256 diges
 
 ### Actions
 
-`action.submit` accepts up to 100 operations matching the [kinds of changes](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#kinds-of-changes) and a fresh 32-character hex `idempotencyKey`. Reusing the same key returns the existing batch; reusing it with different operations returns `invalid_params`.
+`action.submit` accepts up to 100 operations matching the [kinds of changes](https://pimlock.github.io/context-tree/integrations/actions.md#kinds-of-changes) and a fresh 32-character hex `idempotencyKey`. Reusing the same key returns the existing batch; reusing it with different operations returns `invalid_params`.
 
 An action result has one of three shapes:
 

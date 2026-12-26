@@ -2,7 +2,7 @@
 
 > Every setting of Context Tree, what it does, what it is at first, and its command in the palette.
 
-To open Settings, run **Settings** in the [command palette](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md), or click the gear at the bottom of the palette. A change applies at once, also in sidebars that are already open.
+To open Settings, run **Settings** in the [command palette](https://pimlock.github.io/context-tree/guides/command-palette.md), or click the gear at the bottom of the palette. A change applies at once, also in sidebars that are already open.
 
 Not sure where something is? Type a word into **Find a setting**, which searches every page. **Home** has the settings people change most often, and shows how many tabs you have open.
 
@@ -25,7 +25,7 @@ How the sidebar looks.
 
 ## Tabs and contexts
 
-What happens when you open, move and [park](https://pimlock.github.io/firefox-context-tree/guides/contexts.md#park-open-and-switch) tabs.
+What happens when you open, move and [park](https://pimlock.github.io/context-tree/guides/contexts.md#park-open-and-switch) tabs.
 
 | Setting | What it does | Default | Palette command |
 | --- | --- | --- | --- |
@@ -35,7 +35,7 @@ What happens when you open, move and [park](https://pimlock.github.io/firefox-co
 
 ## Search
 
-What the palette searches besides your open tabs. See [Search in more places](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md#search-in-more-places).
+What the palette searches besides your open tabs. See [Search in more places](https://pimlock.github.io/context-tree/guides/command-palette.md#search-in-more-places).
 
 | Setting | What it does | Default | In the palette |
 | --- | --- | --- | --- |
@@ -53,7 +53,7 @@ Under **Turn sources on and off while searching**, you choose the keys of the th
 
 ## Shortcuts
 
-Keys that work anywhere in Firefox. Firefox manages them: click **Edit in Firefox** to change one. If one of them can't work, for example because it opens a Firefox menu in your language, this page says so. See [Keyboard shortcuts](https://pimlock.github.io/firefox-context-tree/guides/keyboard-shortcuts.md) for all other keys.
+Keys that work anywhere in Firefox. Firefox manages them: click **Edit in Firefox** to change one. If one of them can't work, for example because it opens a Firefox menu in your language, this page says so. See [Keyboard shortcuts](https://pimlock.github.io/context-tree/guides/keyboard-shortcuts.md) for all other keys.
 
 | Setting | What it does | Default | Palette command |
 | --- | --- | --- | --- |
@@ -65,17 +65,17 @@ Keys that work anywhere in Firefox. Firefox manages them: click **Edit in Firefo
 
 ## Tools and agents
 
-Whether other programs on your computer, such as an AI agent or Alfred, can use Context Tree. If you don't use any, leave this off. [Work with an AI agent](https://pimlock.github.io/firefox-context-tree/integrations/agents.md) explains how to set one up.
+Whether other programs on your computer, such as an AI agent or Alfred, can use Context Tree. If you don't use any, leave this off. [Work with an AI agent](https://pimlock.github.io/context-tree/integrations/agents.md) explains how to set one up.
 
 Most of these settings show only while the first one is on.
 
 | Setting | What it does | Default | Palette command |
 | --- | --- | --- | --- |
 | **Let tools on this computer use Context Tree** | Lets the `context-tree` command and other tools connect. Each one still needs your approval first. | Off | **Connect tools** / **Disconnect tools** |
-| **Approve everything automatically** | Every approved tool can read and change all your open and parked contexts without asking. [Read the risks](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#for-every-tool) before you turn this on. | Off | **Choose automatic approvals** |
+| **Approve everything automatically** | Every approved tool can read and change all your open and parked contexts without asking. [Read the risks](https://pimlock.github.io/context-tree/integrations/actions.md#for-every-tool) before you turn this on. | Off | **Choose automatic approvals** |
 | **Approve everything for a short while** | **Allow for 5 minutes** lets tools that may propose changes make them without asking. Then they ask again. **Stop now** ends it early. | Off | None |
 
-If Firefox doesn't allow sharing tabs with tools yet, this page also shows **Allow in Firefox…** (palette command **Let paired tools read your tabs**). See [Firefox's permission](https://pimlock.github.io/firefox-context-tree/integrations/cli-and-read-only.md#firefoxs-permission).
+If Firefox doesn't allow sharing tabs with tools yet, this page also shows **Allow in Firefox…** (palette command **Let paired tools read your tabs**). See [Firefox's permission](https://pimlock.github.io/context-tree/integrations/cli-and-read-only.md#firefoxs-permission).
 
 ### What each tool can do
 
@@ -91,7 +91,7 @@ Each connected tool has its own settings. You choose them when you approve the t
 
 **Remove access** disconnects a tool for good. It has to ask again to come back.
 
-A tool that you paired with the old Python bridge shows under **Read-only access** instead. See [Change or remove access](https://pimlock.github.io/firefox-context-tree/integrations/cli-and-read-only.md#change-or-remove-access) for how to connect it again.
+A tool that you paired with the old Python bridge shows under **Read-only access** instead. See [Change or remove access](https://pimlock.github.io/context-tree/integrations/cli-and-read-only.md#change-or-remove-access) for how to connect it again.
 
 ## Getting started
 

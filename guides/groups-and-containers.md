@@ -12,7 +12,7 @@ Context Tree shows Firefox's own tab groups. A group in the sidebar is the same 
 - **Collapse a group:** click its name.
 - **Move a group:** drag its name, also into another window. Or right-click the name and choose **Move group to…**.
 
-Right-click a group's name to rename it, change its color, or add a [note](https://pimlock.github.io/firefox-context-tree/guides/names-and-notes.md#notes). There you also find:
+Right-click a group's name to rename it, change its color, or add a [note](https://pimlock.github.io/context-tree/guides/names-and-notes.md#notes). There you also find:
 
 - **Ungroup**, which removes the group and keeps its tabs.
 - **Close group**, which closes its tabs. Run **Undo close branch** in the palette to bring the group back.

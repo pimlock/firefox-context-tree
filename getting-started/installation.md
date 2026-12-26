@@ -6,7 +6,7 @@ Context Tree is a free add-on for Firefox on a computer, version 140 or newer. I
 
 ## Install
 
-1. In Firefox, open the [latest version](https://github.com/pimlock/firefox-context-tree/releases/latest). Under **Assets**, click the file that ends in `.xpi`.
+1. In Firefox, open the [latest version](https://github.com/pimlock/context-tree/releases/latest). Under **Assets**, click the file that ends in `.xpi`.
 2. Firefox asks whether you want to install it. Click **Continue to Installation**, then **Add**.
 
 **Firefox saved the file instead of asking**
@@ -59,7 +59,7 @@ To hide the icons too, click the gear at the bottom of the column (**Customize s
 
 ## Next steps
 
-- [Core concepts](https://pimlock.github.io/firefox-context-tree/getting-started/concepts.md): The few words these pages use.
-- [Contexts](https://pimlock.github.io/firefox-context-tree/guides/contexts.md): Put a task away, open it again, and what is saved.
-- [The tab tree](https://pimlock.github.io/firefox-context-tree/guides/tab-tree.md): Move, close and bring back tabs and branches.
-- [Command palette](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md): Find a tab or run a command from the keyboard.
+- [Core concepts](https://pimlock.github.io/context-tree/getting-started/concepts.md): The few words these pages use.
+- [Contexts](https://pimlock.github.io/context-tree/guides/contexts.md): Put a task away, open it again, and what is saved.
+- [The tab tree](https://pimlock.github.io/context-tree/guides/tab-tree.md): Move, close and bring back tabs and branches.
+- [Command palette](https://pimlock.github.io/context-tree/guides/command-palette.md): Find a tab or run a command from the keyboard.

@@ -2,7 +2,7 @@
 
 > See how many tabs you have open, which pages are open twice, and which sites have the most tabs.
 
-**Your tabs** counts the tabs that are open. Open it from **Settings**, or run **Your tabs** in the [command palette](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md). It updates while you open and close tabs.
+**Your tabs** counts the tabs that are open. Open it from **Settings**, or run **Your tabs** in the [command palette](https://pimlock.github.io/context-tree/guides/command-palette.md). It updates while you open and close tabs.
 
 [Image: The Your tabs page: the number of open tabs, loaded tabs, duplicates and new tabs, and a list of sites with the number of tabs on each]
 

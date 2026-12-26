@@ -4,13 +4,13 @@
 
 The sidebar shows the tabs of the window you are in. A link that you open in a new tab appears under the page it came from. Click a tab to go to it.
 
-To find a tab, type in the search field at the top. It looks in this window only. The [command palette](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md) searches all windows.
+To find a tab, type in the search field at the top. It looks in this window only. The [command palette](https://pimlock.github.io/context-tree/guides/command-palette.md) searches all windows.
 
 ## Collapse a branch
 
 A tab with child tabs has a small **−** or **+** on its icon. Click **−** to hide the child tabs, and **+** to show them again. You can also click the tab itself once more while you are viewing it.
 
-Both can be changed in [**Settings → Appearance**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#appearance).
+Both can be changed in [**Settings → Appearance**](https://pimlock.github.io/context-tree/reference/settings.md#appearance).
 
 ## Move tabs
 
@@ -22,7 +22,7 @@ Drag a tab to where you want it:
 
 Its child tabs come along, and Firefox's own tab bar follows.
 
-To move a tab to another context without dragging, right-click it and choose **Move tab to…** or **Move branch to…**. The context can be parked. Type a new name to make a new one. You stay where you are, unless you turn on [**Switch to the destination after moving tabs**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#tabs-and-contexts).
+To move a tab to another context without dragging, right-click it and choose **Move tab to…** or **Move branch to…**. The context can be parked. Type a new name to make a new one. You stay where you are, unless you turn on [**Switch to the destination after moving tabs**](https://pimlock.github.io/context-tree/reference/settings.md#tabs-and-contexts).
 
 ## Close tabs
 
@@ -40,7 +40,7 @@ To close a tab with everything under it at any time, right-click it and choose *
 | To undo what you just closed in the sidebar | Press <kbd>Command+Z</kbd> (macOS) / <kbd>Ctrl+Z</kbd> (Windows/Linux) in the tab tree |
 | The last tab you closed in this window, and then the one before | Right-click a tab and choose **Reopen closed tab** |
 | The last branch or group you closed, all at once | Run **Undo close branch** in the palette |
-| A tab from another window, or from a while ago | In the palette, turn on [**Recently closed**](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md#search-in-more-places) and search for it |
+| A tab from another window, or from a while ago | In the palette, turn on [**Recently closed**](https://pimlock.github.io/context-tree/guides/command-palette.md#search-in-more-places) and search for it |
 
 **Reopen closed tab** also brings back the history behind the Back button. **Undo close branch** loads the pages again without it.
 
@@ -52,7 +52,7 @@ Firefox's **Reopen Closed Tab** (<kbd>Command+Shift+T</kbd> (macOS) / <kbd>Ctrl+
 
 If the branch was the whole window, the undo opens the window again, with everything that closed with it. If you opened the context again meanwhile, the tabs go into that window. You can use Firefox's **Reopen Closed Window** instead. The tabs are saved in the context again either way.
 
-If the context has changed since its window closed, what it has saved stays as it is, and the window only adds to it. See [“This window is older than the saved context”](https://pimlock.github.io/firefox-context-tree/guides/contexts.md#this-window-is-older-than-the-saved-context).
+If the context has changed since its window closed, what it has saved stays as it is, and the window only adds to it. See [“This window is older than the saved context”](https://pimlock.github.io/context-tree/guides/contexts.md#this-window-is-older-than-the-saved-context).
 
 ## Select several tabs
 
@@ -74,7 +74,7 @@ Most of it is what Firefox has too. These are special:
 - **Pin tab** puts the tab at the top of the sidebar, where it stays while you scroll. A pinned tab leaves its branch, and goes back there when you unpin it, unless you moved it or parked the context in between. Only a pinned tab can have another pinned tab under it.
 - **Copy as Markdown** copies the title and address as a link, for apps that use Markdown.
 
-The [command palette](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md) has the same commands. There they work for the tabs selected in the sidebar, or for the tab you are viewing.
+The [command palette](https://pimlock.github.io/context-tree/guides/command-palette.md) has the same commands. There they work for the tabs selected in the sidebar, or for the tab you are viewing.
 
 ### The menu below the tabs
 
@@ -86,12 +86,12 @@ Right-click the empty space below the tabs for what concerns the whole window: a
 | --- | --- |
 | **−** or **+** on the icon | The tab has child tabs, shown or collapsed |
 | **5m**, **2d** | How long ago the tab was opened. Hover over the tab for the exact time |
-| A sheet of paper | The tab has a [note](https://pimlock.github.io/firefox-context-tree/guides/names-and-notes.md). Click to read it |
+| A sheet of paper | The tab has a [note](https://pimlock.github.io/context-tree/guides/names-and-notes.md). Click to read it |
 | A crescent | The page is not loaded. Click the tab to load it |
 | A speaker | The page plays sound. Click to mute it. Crossed out: it is muted |
 | A triangle | The page couldn't be loaded. The tab keeps its last title |
-| Two panes | The tab is in a [split view](https://pimlock.github.io/firefox-context-tree/guides/groups-and-containers.md#split-views) |
-| A colored icon beside the title | The tab is in a [container](https://pimlock.github.io/firefox-context-tree/guides/groups-and-containers.md#containers) |
+| Two panes | The tab is in a [split view](https://pimlock.github.io/context-tree/guides/groups-and-containers.md#split-views) |
+| A colored icon beside the title | The tab is in a [container](https://pimlock.github.io/context-tree/guides/groups-and-containers.md#containers) |
 
 When you make the sidebar narrow, the ages hide and buttons turn into icons, so that the titles have room. Hover over an icon for its name.
 

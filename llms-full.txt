@@ -10,18 +10,18 @@ Give a window a name, such as a trip or a report. When you are done for today, p
 
 ### Hands off your websites
 
-Context Tree can't read or change the pages you visit, and sends nothing over the internet. Your tabs stay in Firefox on your computer. [Privacy](https://pimlock.github.io/firefox-context-tree/help/privacy.md)
+Context Tree can't read or change the pages you visit, and sends nothing over the internet. Your tabs stay in Firefox on your computer. [Privacy](https://pimlock.github.io/context-tree/help/privacy.md)
 
 ### Driven from the keyboard
 
 One shortcut (<kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux)) opens the command palette. Find a tab, open a context or run any command without the mouse.
 
-Name your first window in two minutes. [Install for Firefox](https://pimlock.github.io/firefox-context-tree/getting-started/installation.md)
+Name your first window in two minutes. [Install for Firefox](https://pimlock.github.io/context-tree/getting-started/installation.md)
 
-- [Why I built it](https://pimlock.github.io/firefox-context-tree/getting-started/why.md)
-- [Work with an AI agent](https://pimlock.github.io/firefox-context-tree/integrations/agents.md)
-- [Questions and problems](https://pimlock.github.io/firefox-context-tree/help/faq.md)
-- [GitHub](https://github.com/pimlock/firefox-context-tree)
+- [Why I built it](https://pimlock.github.io/context-tree/getting-started/why.md)
+- [Work with an AI agent](https://pimlock.github.io/context-tree/integrations/agents.md)
+- [Questions and problems](https://pimlock.github.io/context-tree/help/faq.md)
+- [GitHub](https://github.com/pimlock/context-tree)
 
 Free and open source (Apache 2.0). For Firefox 140 and newer. AI agents and the command line need macOS or Linux, and Alfred needs macOS. Thanks to Sidebery and Tree Style Tab for years of inspiration.
 
@@ -33,7 +33,7 @@ Context Tree is a free add-on for Firefox on a computer, version 140 or newer. I
 
 ## Install
 
-1. In Firefox, open the [latest version](https://github.com/pimlock/firefox-context-tree/releases/latest). Under **Assets**, click the file that ends in `.xpi`.
+1. In Firefox, open the [latest version](https://github.com/pimlock/context-tree/releases/latest). Under **Assets**, click the file that ends in `.xpi`.
 2. Firefox asks whether you want to install it. Click **Continue to Installation**, then **Add**.
 
 **Firefox saved the file instead of asking**
@@ -86,10 +86,10 @@ To hide the icons too, click the gear at the bottom of the column (**Customize s
 
 ## Next steps
 
-- [Core concepts](https://pimlock.github.io/firefox-context-tree/getting-started/concepts.md): The few words these pages use.
-- [Contexts](https://pimlock.github.io/firefox-context-tree/guides/contexts.md): Put a task away, open it again, and what is saved.
-- [The tab tree](https://pimlock.github.io/firefox-context-tree/guides/tab-tree.md): Move, close and bring back tabs and branches.
-- [Command palette](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md): Find a tab or run a command from the keyboard.
+- [Core concepts](https://pimlock.github.io/context-tree/getting-started/concepts.md): The few words these pages use.
+- [Contexts](https://pimlock.github.io/context-tree/guides/contexts.md): Put a task away, open it again, and what is saved.
+- [The tab tree](https://pimlock.github.io/context-tree/guides/tab-tree.md): Move, close and bring back tabs and branches.
+- [Command palette](https://pimlock.github.io/context-tree/guides/command-palette.md): Find a tab or run a command from the keyboard.
 
 # Core concepts
 
@@ -106,7 +106,7 @@ A context is either **open** or **parked**:
 
 A window without a name is an **unnamed window**. It works as in Firefox without Context Tree, and its tabs aren't saved.
 
-[More about contexts](https://pimlock.github.io/firefox-context-tree/guides/contexts.md)
+[More about contexts](https://pimlock.github.io/context-tree/guides/contexts.md)
 
 ## Moving between contexts
 
@@ -123,15 +123,15 @@ The sidebar shows the tabs of a window as a **tree**. A tab that you open from a
 - A **tab group** is one of Firefox's own tab groups. It has a name and a color, and holds tabs or whole branches.
 - A **note** is a short text of yours on a tab, a group or a context.
 
-[More about the tab tree](https://pimlock.github.io/firefox-context-tree/guides/tab-tree.md)
+[More about the tab tree](https://pimlock.github.io/context-tree/guides/tab-tree.md)
 
 ## The command palette
 
-The **command palette** is the search window of Context Tree. It finds contexts and tabs, and has a command for almost everything you can do. [More about the palette](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md)
+The **command palette** is the search window of Context Tree. It finds contexts and tabs, and has a command for almost everything you can do. [More about the palette](https://pimlock.github.io/context-tree/guides/command-palette.md)
 
 ## Tools
 
-A **tool** is another program on your computer that you allow to use Context Tree, such as an AI agent. You need none, and nothing is connected until you turn it on. [Work with an AI agent](https://pimlock.github.io/firefox-context-tree/integrations/agents.md)
+A **tool** is another program on your computer that you allow to use Context Tree, such as an AI agent. You need none, and nothing is connected until you turn it on. [Work with an AI agent](https://pimlock.github.io/context-tree/integrations/agents.md)
 
 # Why Context Tree?
 
@@ -147,17 +147,17 @@ Context Tree is what I built to get out of that.
 
 ## What it does
 
-**A window for each task.** Name a window, and it becomes a [context](https://pimlock.github.io/firefox-context-tree/guides/contexts.md). When you are done for today, park it: its tabs are saved and the window closes. Open it tomorrow, and your tabs are back, in the same tree. Contexts you don't need for a long time can go to the [archive](https://pimlock.github.io/firefox-context-tree/guides/contexts.md#archive).
+**A window for each task.** Name a window, and it becomes a [context](https://pimlock.github.io/context-tree/guides/contexts.md). When you are done for today, park it: its tabs are saved and the window closes. Open it tomorrow, and your tabs are back, in the same tree. Contexts you don't need for a long time can go to the [archive](https://pimlock.github.io/context-tree/guides/contexts.md#archive).
 
-**Tabs that remember where they came from.** A link you open appears [under its page](https://pimlock.github.io/firefox-context-tree/guides/tab-tree.md), so you see how you got there. Collapse what you don't need now, move a whole branch, or close it at once, and bring it back if you change your mind.
+**Tabs that remember where they came from.** A link you open appears [under its page](https://pimlock.github.io/context-tree/guides/tab-tree.md), so you see how you got there. Collapse what you don't need now, move a whole branch, or close it at once, and bring it back if you change your mind.
 
-**Notes for later you.** Write [why you kept a tab](https://pimlock.github.io/firefox-context-tree/guides/names-and-notes.md), give it a shorter name, and see how long it has been open.
+**Notes for later you.** Write [why you kept a tab](https://pimlock.github.io/context-tree/guides/names-and-notes.md), give it a shorter name, and see how long it has been open.
 
-**Firefox's own features, in the tree.** [Tab groups, split views and containers](https://pimlock.github.io/firefox-context-tree/guides/groups-and-containers.md) show in the sidebar and work together with it. Pinned tabs stay at the top.
+**Firefox's own features, in the tree.** [Tab groups, split views and containers](https://pimlock.github.io/context-tree/guides/groups-and-containers.md) show in the sidebar and work together with it. Pinned tabs stay at the top.
 
-**One search for everything.** The [command palette](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md) finds open and parked tabs, contexts, bookmarks and closed tabs, and has a command for almost everything you can do. It works [from the keyboard](https://pimlock.github.io/firefox-context-tree/guides/keyboard-shortcuts.md).
+**One search for everything.** The [command palette](https://pimlock.github.io/context-tree/guides/command-palette.md) finds open and parked tabs, contexts, bookmarks and closed tabs, and has a command for almost everything you can do. It works [from the keyboard](https://pimlock.github.io/context-tree/guides/keyboard-shortcuts.md).
 
-**Fewer tabs to look after.** [Your tabs in numbers](https://pimlock.github.io/firefox-context-tree/guides/your-tabs.md) shows pages that are open twice and the sites with the most tabs. Tabs you don't use can give their memory back without leaving the tree.
+**Fewer tabs to look after.** [Your tabs in numbers](https://pimlock.github.io/context-tree/guides/your-tabs.md) shows pages that are open twice and the sites with the most tabs. Tabs you don't use can give their memory back without leaving the tree.
 
 It looks right in Firefox's light and dark themes, and speaks English and Polish.
 
@@ -170,15 +170,15 @@ If you use an AI agent on your computer, it can tidy up for you: "close the tabs
 
 Without asking, it can also go to a tab or context it may read, and open it if it is parked.
 
-This is optional and off until you turn it on. [Work with an AI agent](https://pimlock.github.io/firefox-context-tree/integrations/agents.md)
+This is optional and off until you turn it on. [Work with an AI agent](https://pimlock.github.io/context-tree/integrations/agents.md)
 
 ## What it isn't
 
-- **It doesn't sync.** Your contexts stay in this Firefox, on this computer. See [Privacy](https://pimlock.github.io/firefox-context-tree/help/privacy.md).
+- **It doesn't sync.** Your contexts stay in this Firefox, on this computer. See [Privacy](https://pimlock.github.io/context-tree/help/privacy.md).
 - **It isn't a backup.** If you remove Context Tree, what it saved is gone.
 - **It doesn't keep the inside of a page.** A tab that comes back loads its page again. Text you had typed, the place you had scrolled to, and the Back button's history are not kept.
 
-Ready? [Install it and name your first window](https://pimlock.github.io/firefox-context-tree/getting-started/installation.md).
+Ready? [Install it and name your first window](https://pimlock.github.io/context-tree/getting-started/installation.md).
 
 # Contexts
 
@@ -192,7 +192,7 @@ A context is a window with a name, and its tabs. This page is about naming, putt
 
 Click the pencil at the top of the sidebar, type a name, and press <kbd>Enter</kbd>. To change the name, click the pencil again.
 
-To start with an empty window, run **New context** in the [command palette](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md).
+To start with an empty window, run **New context** in the [command palette](https://pimlock.github.io/context-tree/guides/command-palette.md).
 
 **Where the name shows**
 
@@ -214,7 +214,7 @@ Firefox opens new windows without the sidebar. If it is missing, press <kbd>Cont
 >
 > Parking closes pages. Text that you typed into a page and didn't send is lost, so finish or copy it first.
 
-If you'd rather not be asked each time, turn off [**Ask before parking a context**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#tabs-and-contexts).
+If you'd rather not be asked each time, turn off [**Ask before parking a context**](https://pimlock.github.io/context-tree/reference/settings.md#tabs-and-contexts).
 
 ## What is saved on its own
 
@@ -301,13 +301,13 @@ In the list of contexts, press <kbd>Right</kbd> on the context, or click **All a
 
 The sidebar shows the tabs of the window you are in. A link that you open in a new tab appears under the page it came from. Click a tab to go to it.
 
-To find a tab, type in the search field at the top. It looks in this window only. The [command palette](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md) searches all windows.
+To find a tab, type in the search field at the top. It looks in this window only. The [command palette](https://pimlock.github.io/context-tree/guides/command-palette.md) searches all windows.
 
 ## Collapse a branch
 
 A tab with child tabs has a small **−** or **+** on its icon. Click **−** to hide the child tabs, and **+** to show them again. You can also click the tab itself once more while you are viewing it.
 
-Both can be changed in [**Settings → Appearance**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#appearance).
+Both can be changed in [**Settings → Appearance**](https://pimlock.github.io/context-tree/reference/settings.md#appearance).
 
 ## Move tabs
 
@@ -319,7 +319,7 @@ Drag a tab to where you want it:
 
 Its child tabs come along, and Firefox's own tab bar follows.
 
-To move a tab to another context without dragging, right-click it and choose **Move tab to…** or **Move branch to…**. The context can be parked. Type a new name to make a new one. You stay where you are, unless you turn on [**Switch to the destination after moving tabs**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#tabs-and-contexts).
+To move a tab to another context without dragging, right-click it and choose **Move tab to…** or **Move branch to…**. The context can be parked. Type a new name to make a new one. You stay where you are, unless you turn on [**Switch to the destination after moving tabs**](https://pimlock.github.io/context-tree/reference/settings.md#tabs-and-contexts).
 
 ## Close tabs
 
@@ -337,7 +337,7 @@ To close a tab with everything under it at any time, right-click it and choose *
 | To undo what you just closed in the sidebar | Press <kbd>Command+Z</kbd> (macOS) / <kbd>Ctrl+Z</kbd> (Windows/Linux) in the tab tree |
 | The last tab you closed in this window, and then the one before | Right-click a tab and choose **Reopen closed tab** |
 | The last branch or group you closed, all at once | Run **Undo close branch** in the palette |
-| A tab from another window, or from a while ago | In the palette, turn on [**Recently closed**](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md#search-in-more-places) and search for it |
+| A tab from another window, or from a while ago | In the palette, turn on [**Recently closed**](https://pimlock.github.io/context-tree/guides/command-palette.md#search-in-more-places) and search for it |
 
 **Reopen closed tab** also brings back the history behind the Back button. **Undo close branch** loads the pages again without it.
 
@@ -349,7 +349,7 @@ Firefox's **Reopen Closed Tab** (<kbd>Command+Shift+T</kbd> (macOS) / <kbd>Ctrl+
 
 If the branch was the whole window, the undo opens the window again, with everything that closed with it. If you opened the context again meanwhile, the tabs go into that window. You can use Firefox's **Reopen Closed Window** instead. The tabs are saved in the context again either way.
 
-If the context has changed since its window closed, what it has saved stays as it is, and the window only adds to it. See [“This window is older than the saved context”](https://pimlock.github.io/firefox-context-tree/guides/contexts.md#this-window-is-older-than-the-saved-context).
+If the context has changed since its window closed, what it has saved stays as it is, and the window only adds to it. See [“This window is older than the saved context”](https://pimlock.github.io/context-tree/guides/contexts.md#this-window-is-older-than-the-saved-context).
 
 ## Select several tabs
 
@@ -371,7 +371,7 @@ Most of it is what Firefox has too. These are special:
 - **Pin tab** puts the tab at the top of the sidebar, where it stays while you scroll. A pinned tab leaves its branch, and goes back there when you unpin it, unless you moved it or parked the context in between. Only a pinned tab can have another pinned tab under it.
 - **Copy as Markdown** copies the title and address as a link, for apps that use Markdown.
 
-The [command palette](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md) has the same commands. There they work for the tabs selected in the sidebar, or for the tab you are viewing.
+The [command palette](https://pimlock.github.io/context-tree/guides/command-palette.md) has the same commands. There they work for the tabs selected in the sidebar, or for the tab you are viewing.
 
 ### The menu below the tabs
 
@@ -383,12 +383,12 @@ Right-click the empty space below the tabs for what concerns the whole window: a
 | --- | --- |
 | **−** or **+** on the icon | The tab has child tabs, shown or collapsed |
 | **5m**, **2d** | How long ago the tab was opened. Hover over the tab for the exact time |
-| A sheet of paper | The tab has a [note](https://pimlock.github.io/firefox-context-tree/guides/names-and-notes.md). Click to read it |
+| A sheet of paper | The tab has a [note](https://pimlock.github.io/context-tree/guides/names-and-notes.md). Click to read it |
 | A crescent | The page is not loaded. Click the tab to load it |
 | A speaker | The page plays sound. Click to mute it. Crossed out: it is muted |
 | A triangle | The page couldn't be loaded. The tab keeps its last title |
-| Two panes | The tab is in a [split view](https://pimlock.github.io/firefox-context-tree/guides/groups-and-containers.md#split-views) |
-| A colored icon beside the title | The tab is in a [container](https://pimlock.github.io/firefox-context-tree/guides/groups-and-containers.md#containers) |
+| Two panes | The tab is in a [split view](https://pimlock.github.io/context-tree/guides/groups-and-containers.md#split-views) |
+| A colored icon beside the title | The tab is in a [container](https://pimlock.github.io/context-tree/guides/groups-and-containers.md#containers) |
 
 When you make the sidebar narrow, the ages hide and buttons turn into icons, so that the titles have room. Hover over an icon for its name.
 
@@ -414,7 +414,7 @@ A note says why you kept something. There are three kinds:
 | A tab group | Right-click the group's name and choose **Add group note…** |
 | The whole context | Click the sheet of paper at the top of the sidebar |
 
-Click the sheet of paper on a tab or group to show or hide its note. To see all notes all the time, turn on [**Always show notes**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#appearance). Long notes then show three lines. Click **more** to read the rest.
+Click the sheet of paper on a tab or group to show or hide its note. To see all notes all the time, turn on [**Always show notes**](https://pimlock.github.io/context-tree/reference/settings.md#appearance). Long notes then show three lines. Click **more** to read the rest.
 
 While you write, <kbd>Enter</kbd> starts a new line and <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) saves. To remove a note, save it empty. The palette finds tabs by their notes too.
 
@@ -432,7 +432,7 @@ Context Tree keeps such text for a day at most, and only until you quit Firefox.
 
 The small label on a tab, such as **5m** or **2d**, says how long ago you opened it. Hover over the tab for the exact time, and for when you last viewed it. Both are kept when you move, unload or park the tab. Tabs from before you installed Context Tree have no label.
 
-You can hide the labels in [**Settings → Appearance**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#appearance).
+You can hide the labels in [**Settings → Appearance**](https://pimlock.github.io/context-tree/reference/settings.md#appearance).
 
 # Groups and containers
 
@@ -448,7 +448,7 @@ Context Tree shows Firefox's own tab groups. A group in the sidebar is the same 
 - **Collapse a group:** click its name.
 - **Move a group:** drag its name, also into another window. Or right-click the name and choose **Move group to…**.
 
-Right-click a group's name to rename it, change its color, or add a [note](https://pimlock.github.io/firefox-context-tree/guides/names-and-notes.md#notes). There you also find:
+Right-click a group's name to rename it, change its color, or add a [note](https://pimlock.github.io/context-tree/guides/names-and-notes.md#notes). There you also find:
 
 - **Ungroup**, which removes the group and keeps its tabs.
 - **Close group**, which closes its tabs. Run **Undo close branch** in the palette to bring the group back.
@@ -533,13 +533,13 @@ With **All** or **Tabs**, three buttons below the results add more places to sea
 | **Parked contexts** | <kbd>Command+P</kbd> (macOS) / <kbd>Ctrl+P</kbd> (Windows/Linux) | The tabs of parked contexts. Choosing one opens its context at that tab |
 | **Recently closed** | <kbd>Command+R</kbd> (macOS) / <kbd>Ctrl+R</kbd> (Windows/Linux) | The last 50 tabs you closed. Choosing one brings it back with its history |
 
-You can change these keys in [**Settings → Search**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#keys-for-the-search-buttons).
+You can change these keys in [**Settings → Search**](https://pimlock.github.io/context-tree/reference/settings.md#keys-for-the-search-buttons).
 
 ## More actions for a result
 
 Press <kbd>Right</kbd> on a context or tab to see what you can do with it, such as moving, renaming or adding a note. <kbd>Left</kbd> goes back to the results.
 
-For another **context**, <kbd>Enter</kbd> opens it, and <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) on a parked one [switches](https://pimlock.github.io/firefox-context-tree/guides/contexts.md#park-open-and-switch) to it. Its other actions include **Copy all tabs as Markdown** and **Move tab here**.
+For another **context**, <kbd>Enter</kbd> opens it, and <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) on a parked one [switches](https://pimlock.github.io/context-tree/guides/contexts.md#park-open-and-switch) to it. Its other actions include **Copy all tabs as Markdown** and **Move tab here**.
 
 For a **tab**, choose **Move to…** to send it to another context. Tick **Include descendants** to take its child tabs along. If you type a name that no context has, you can make a new one with it.
 
@@ -581,7 +581,7 @@ Press <kbd>Control+Command+U</kbd> (macOS) / <kbd>Alt+U</kbd> (Windows/Linux), o
 
 > See how many tabs you have open, which pages are open twice, and which sites have the most tabs.
 
-**Your tabs** counts the tabs that are open. Open it from **Settings**, or run **Your tabs** in the [command palette](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md). It updates while you open and close tabs.
+**Your tabs** counts the tabs that are open. Open it from **Settings**, or run **Your tabs** in the [command palette](https://pimlock.github.io/context-tree/guides/command-palette.md). It updates while you open and close tabs.
 
 [Image: The Your tabs page: the number of open tabs, loaded tabs, duplicates and new tabs, and a list of sites with the number of tabs on each]
 
@@ -598,7 +598,7 @@ Parked contexts and private windows aren't counted. The numbers come from the ad
 
 > Every setting of Context Tree, what it does, what it is at first, and its command in the palette.
 
-To open Settings, run **Settings** in the [command palette](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md), or click the gear at the bottom of the palette. A change applies at once, also in sidebars that are already open.
+To open Settings, run **Settings** in the [command palette](https://pimlock.github.io/context-tree/guides/command-palette.md), or click the gear at the bottom of the palette. A change applies at once, also in sidebars that are already open.
 
 Not sure where something is? Type a word into **Find a setting**, which searches every page. **Home** has the settings people change most often, and shows how many tabs you have open.
 
@@ -621,7 +621,7 @@ How the sidebar looks.
 
 ## Tabs and contexts
 
-What happens when you open, move and [park](https://pimlock.github.io/firefox-context-tree/guides/contexts.md#park-open-and-switch) tabs.
+What happens when you open, move and [park](https://pimlock.github.io/context-tree/guides/contexts.md#park-open-and-switch) tabs.
 
 | Setting | What it does | Default | Palette command |
 | --- | --- | --- | --- |
@@ -631,7 +631,7 @@ What happens when you open, move and [park](https://pimlock.github.io/firefox-co
 
 ## Search
 
-What the palette searches besides your open tabs. See [Search in more places](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md#search-in-more-places).
+What the palette searches besides your open tabs. See [Search in more places](https://pimlock.github.io/context-tree/guides/command-palette.md#search-in-more-places).
 
 | Setting | What it does | Default | In the palette |
 | --- | --- | --- | --- |
@@ -649,7 +649,7 @@ Under **Turn sources on and off while searching**, you choose the keys of the th
 
 ## Shortcuts
 
-Keys that work anywhere in Firefox. Firefox manages them: click **Edit in Firefox** to change one. If one of them can't work, for example because it opens a Firefox menu in your language, this page says so. See [Keyboard shortcuts](https://pimlock.github.io/firefox-context-tree/guides/keyboard-shortcuts.md) for all other keys.
+Keys that work anywhere in Firefox. Firefox manages them: click **Edit in Firefox** to change one. If one of them can't work, for example because it opens a Firefox menu in your language, this page says so. See [Keyboard shortcuts](https://pimlock.github.io/context-tree/guides/keyboard-shortcuts.md) for all other keys.
 
 | Setting | What it does | Default | Palette command |
 | --- | --- | --- | --- |
@@ -661,17 +661,17 @@ Keys that work anywhere in Firefox. Firefox manages them: click **Edit in Firefo
 
 ## Tools and agents
 
-Whether other programs on your computer, such as an AI agent or Alfred, can use Context Tree. If you don't use any, leave this off. [Work with an AI agent](https://pimlock.github.io/firefox-context-tree/integrations/agents.md) explains how to set one up.
+Whether other programs on your computer, such as an AI agent or Alfred, can use Context Tree. If you don't use any, leave this off. [Work with an AI agent](https://pimlock.github.io/context-tree/integrations/agents.md) explains how to set one up.
 
 Most of these settings show only while the first one is on.
 
 | Setting | What it does | Default | Palette command |
 | --- | --- | --- | --- |
 | **Let tools on this computer use Context Tree** | Lets the `context-tree` command and other tools connect. Each one still needs your approval first. | Off | **Connect tools** / **Disconnect tools** |
-| **Approve everything automatically** | Every approved tool can read and change all your open and parked contexts without asking. [Read the risks](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#for-every-tool) before you turn this on. | Off | **Choose automatic approvals** |
+| **Approve everything automatically** | Every approved tool can read and change all your open and parked contexts without asking. [Read the risks](https://pimlock.github.io/context-tree/integrations/actions.md#for-every-tool) before you turn this on. | Off | **Choose automatic approvals** |
 | **Approve everything for a short while** | **Allow for 5 minutes** lets tools that may propose changes make them without asking. Then they ask again. **Stop now** ends it early. | Off | None |
 
-If Firefox doesn't allow sharing tabs with tools yet, this page also shows **Allow in Firefox…** (palette command **Let paired tools read your tabs**). See [Firefox's permission](https://pimlock.github.io/firefox-context-tree/integrations/cli-and-read-only.md#firefoxs-permission).
+If Firefox doesn't allow sharing tabs with tools yet, this page also shows **Allow in Firefox…** (palette command **Let paired tools read your tabs**). See [Firefox's permission](https://pimlock.github.io/context-tree/integrations/cli-and-read-only.md#firefoxs-permission).
 
 ### What each tool can do
 
@@ -687,7 +687,7 @@ Each connected tool has its own settings. You choose them when you approve the t
 
 **Remove access** disconnects a tool for good. It has to ask again to come back.
 
-A tool that you paired with the old Python bridge shows under **Read-only access** instead. See [Change or remove access](https://pimlock.github.io/firefox-context-tree/integrations/cli-and-read-only.md#change-or-remove-access) for how to connect it again.
+A tool that you paired with the old Python bridge shows under **Read-only access** instead. See [Change or remove access](https://pimlock.github.io/context-tree/integrations/cli-and-read-only.md#change-or-remove-access) for how to connect it again.
 
 ## Getting started
 
@@ -709,7 +709,7 @@ This page shows the keys for your computer. On a Mac, hover over a key's signs t
 | **Toggle sidebar**, in this window | <kbd>Control+Command+S</kbd> (macOS) / <kbd>Alt+Shift+L</kbd> (Windows/Linux) |
 | **Go to previous tab** in this window, and back | <kbd>Control+Command+U</kbd> (macOS) / <kbd>Alt+U</kbd> (Windows/Linux) |
 
-To change one, open [**Settings → Shortcuts**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#shortcuts) and click **Edit in Firefox**.
+To change one, open [**Settings → Shortcuts**](https://pimlock.github.io/context-tree/reference/settings.md#shortcuts) and click **Edit in Firefox**.
 
 **A key does nothing, or opens a menu**
 
@@ -787,7 +787,7 @@ You stay on the tab you are viewing, unless you had closed that one. If you clic
 | --- | --- |
 | <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) | Save |
 | <kbd>Enter</kbd> | Start a new line |
-| <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Close without saving. Your text is [offered again](https://pimlock.github.io/firefox-context-tree/guides/names-and-notes.md#text-you-didnt-save) |
+| <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Close without saving. Your text is [offered again](https://pimlock.github.io/context-tree/guides/names-and-notes.md#text-you-didnt-save) |
 
 ## In the command palette
 
@@ -798,7 +798,7 @@ You stay on the tab you are viewing, unless you had closed that one. If you clic
 | <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) | **Switch** to a parked context |
 | <kbd>Right</kbd>, at the end of the text | See all actions for a context or tab |
 | <kbd>Left</kbd>, at the start of the text | Go back from the actions |
-| <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Close the palette. A name or note that you are typing is not saved, but [offered again](https://pimlock.github.io/firefox-context-tree/guides/names-and-notes.md#text-you-didnt-save) |
+| <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Close the palette. A name or note that you are typing is not saved, but [offered again](https://pimlock.github.io/context-tree/guides/names-and-notes.md#text-you-didnt-save) |
 | <kbd>Shift+Tab</kbd>, then <kbd>Enter</kbd> | Go back while you type a name or note |
 | `@`, `>`, `#`, in an empty field | Search contexts, commands or tabs |
 | <kbd>Tab</kbd>, <kbd>Shift+Tab</kbd> | Change what to search. In **All**, see all results of this kind |
@@ -818,7 +818,7 @@ On a Mac, <kbd>Control+N</kbd> and <kbd>Control+P</kbd> also move through the re
 
 <kbd>Shift+Delete</kbd>, and <kbd>Shift+Backspace</kbd> in an empty field, still close and park. For a few more versions, <kbd>Option+D</kbd> (macOS) / <kbd>Alt+D</kbd> (Windows/Linux) still takes child tabs along, and <kbd>Control+Shift+1</kbd> (macOS) / <kbd>Ctrl+Shift+1</kbd> (Windows/Linux) and <kbd>Control+Shift+2</kbd> (macOS) / <kbd>Ctrl+Shift+2</kbd> (Windows/Linux) turn on **Parked contexts** and **Recently closed**, unless you gave these other keys.
 
-Search keys you chose in [**Settings → Search**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#keys-for-the-search-buttons) stay. If the palette now needs one for an action, that search gets its default key back, and Settings says so. If you had given that default key to another search, it keeps its older one.
+Search keys you chose in [**Settings → Search**](https://pimlock.github.io/context-tree/reference/settings.md#keys-for-the-search-buttons) stay. If the palette now needs one for an action, that search gets its default key back, and Settings says so. If you had given that default key to another search, it keeps its older one.
 
 The three search keys do nothing while you search only contexts or commands. Firefox doesn't use them then either, so <kbd>Command+B</kbd> (macOS) / <kbd>Ctrl+B</kbd> (Windows/Linux) doesn't open its bookmarks. A key that also edits text, such as one that selects all, still does that.
 
@@ -830,11 +830,11 @@ The three search keys do nothing while you search only contexts or commands. Fir
 
 ### Does Context Tree see what is on my pages?
 
-No. It knows the titles and addresses of your tabs, not what is on them, and it sends nothing to its developer. [Privacy](https://pimlock.github.io/firefox-context-tree/help/privacy.md) says what is stored and where.
+No. It knows the titles and addresses of your tabs, not what is on them, and it sends nothing to its developer. [Privacy](https://pimlock.github.io/context-tree/help/privacy.md) says what is stored and where.
 
 ### Which Firefox versions are supported?
 
-Firefox 140 or newer, on Windows, macOS and Linux. It doesn't run on phones. [AI agents and the `context-tree` command](https://pimlock.github.io/firefox-context-tree/integrations/agents.md) need macOS or Linux.
+Firefox 140 or newer, on Windows, macOS and Linux. It doesn't run on phones. [AI agents and the `context-tree` command](https://pimlock.github.io/context-tree/integrations/agents.md) need macOS or Linux.
 
 ### Can I keep Sidebery or Tree Style Tab?
 
@@ -846,11 +846,11 @@ No. They are saved in this Firefox only. Firefox's own sync doesn't include them
 
 ### What happens to my contexts if I remove Context Tree?
 
-They are deleted with it. Archived ones too, and they aren't in the list: [restore](https://pimlock.github.io/firefox-context-tree/guides/contexts.md#archive) what you need from the archive first. Then open the contexts you still need, and bookmark their tabs. You can also run **Copy all tabs as Markdown** on a context to keep a list of its links.
+They are deleted with it. Archived ones too, and they aren't in the list: [restore](https://pimlock.github.io/context-tree/guides/contexts.md#archive) what you need from the archive first. Then open the contexts you still need, and bookmark their tabs. You can also run **Copy all tabs as Markdown** on a context to keep a list of its links.
 
 ### Why does Firefox say that Context Tree requires Container Tabs?
 
-Because it can open tabs in Firefox's [containers](https://pimlock.github.io/firefox-context-tree/guides/groups-and-containers.md#containers), Firefox turns that feature on and tells you so. If you don't use containers, you can ignore it.
+Because it can open tabs in Firefox's [containers](https://pimlock.github.io/context-tree/guides/groups-and-containers.md#containers), Firefox turns that feature on and tells you so. If you don't use containers, you can ignore it.
 
 ## Problems
 
@@ -863,7 +863,7 @@ Most likely they are all still there. Context Tree saves named windows while you
 3. **Is a named window missing?** Click the Context Tree button in the toolbar, or press <kbd>Control+Command+J</kbd> (macOS) / <kbd>Alt+J</kbd> (Windows/Linux). Your contexts are in the list. Pick one, and its tabs open again.
 4. **Is a tab missing in a named window?** Close it with its own × and open the context from the list: Context Tree may have saved tabs that Firefox didn't. If it is your only window, open a new one first. If you park the window instead, Context Tree asks before it drops such tabs, and **Open these tabs** brings them back.
 
-If the sidebar then says that a window is older than the saved context, nothing is lost. Before you park that window, read [what it means](https://pimlock.github.io/firefox-context-tree/guides/contexts.md#this-window-is-older-than-the-saved-context).
+If the sidebar then says that a window is older than the saved context, nothing is lost. Before you park that window, read [what it means](https://pimlock.github.io/context-tree/guides/contexts.md#this-window-is-older-than-the-saved-context).
 
 ### The sidebar is gone
 
@@ -871,7 +871,7 @@ Press <kbd>Control+Command+S</kbd> (macOS) / <kbd>Alt+Shift+L</kbd> (Windows/Lin
 
 ### A tab I closed came back
 
-You closed the window with its own ×, or quit Firefox, after you had closed the tab. Tabs that were there when you named or last parked the context come back then. To keep only the tabs that are open, [park it](https://pimlock.github.io/firefox-context-tree/guides/contexts.md#what-is-saved-on-its-own).
+You closed the window with its own ×, or quit Firefox, after you had closed the tab. Tabs that were there when you named or last parked the context come back then. To keep only the tabs that are open, [park it](https://pimlock.github.io/context-tree/guides/contexts.md#what-is-saved-on-its-own).
 
 ### A tab came back as “Saved page”
 
@@ -879,11 +879,11 @@ Firefox doesn't let add-ons open some pages, such as its own settings or files o
 
 ### The sidebar says that this window is older
 
-Firefox brought back an old window of a context that you have used elsewhere since. [Read what that means](https://pimlock.github.io/firefox-context-tree/guides/contexts.md#this-window-is-older-than-the-saved-context) before you park or rename it.
+Firefox brought back an old window of a context that you have used elsewhere since. [Read what that means](https://pimlock.github.io/context-tree/guides/contexts.md#this-window-is-older-than-the-saved-context) before you park or rename it.
 
 ### A keyboard shortcut does something else
 
-Another add-on, a website or Firefox itself can use the same key. Open [**Settings → Shortcuts**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#shortcuts), which names some of these cases, and click **Edit in Firefox** to choose another key.
+Another add-on, a website or Firefox itself can use the same key. Open [**Settings → Shortcuts**](https://pimlock.github.io/context-tree/reference/settings.md#shortcuts), which names some of these cases, and click **Edit in Firefox** to choose another key.
 
 **The palette's key opens a private window, or GitHub's palette**
 
@@ -891,11 +891,11 @@ The palette now opens with <kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kb
 
 ### A tool can't connect or gets an error
 
-See [When it does not work](https://pimlock.github.io/firefox-context-tree/integrations/cli-and-read-only.md#when-it-does-not-work) for the `context-tree` command, and [A request was rejected](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#a-request-was-rejected).
+See [When it does not work](https://pimlock.github.io/context-tree/integrations/cli-and-read-only.md#when-it-does-not-work) for the `context-tree` command, and [A request was rejected](https://pimlock.github.io/context-tree/integrations/actions.md#a-request-was-rejected).
 
 ### Something else is wrong
 
-[Tell us on GitHub](https://github.com/pimlock/firefox-context-tree/issues). You need a free account there. Say what you did, what you expected and what happened, and which Firefox version you have. Leave out private titles and addresses.
+[Tell us on GitHub](https://github.com/pimlock/context-tree/issues). You need a free account there. Say what you did, what you expected and what happened, and which Firefox version you have. Leave out private titles and addresses.
 
 # Privacy
 
@@ -945,7 +945,7 @@ A tool is another program on your computer, such as an AI agent or Alfred. There
 - your notes, if you allow that too
 - parked contexts, if you allow that too
 
-Addresses are cut off at `?` and `#`, because that part can hold secrets. A tab whose address has a user name or password in it is left out. A tool never gets unnamed or private windows, archived contexts, or what is on a page. [The full list](https://pimlock.github.io/firefox-context-tree/integrations/cli-and-read-only.md#what-a-tool-can-read)
+Addresses are cut off at `?` and `#`, because that part can hold secrets. A tab whose address has a user name or password in it is left out. A tool never gets unnamed or private windows, archived contexts, or what is on a page. [The full list](https://pimlock.github.io/context-tree/integrations/cli-and-read-only.md#what-a-tool-can-read)
 
 > **Caution**
 >
@@ -967,12 +967,12 @@ In **Settings → Tools and agents**, click **Remove access** for one tool, or t
 
 ## Delete something
 
-- **A context:** find it in the [command palette](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md#close-park-and-delete) or on the [Archive page](https://pimlock.github.io/firefox-context-tree/guides/contexts.md#archive) and choose **Delete…**. An open context has to be parked first.
+- **A context:** find it in the [command palette](https://pimlock.github.io/context-tree/guides/command-palette.md#close-park-and-delete) or on the [Archive page](https://pimlock.github.io/context-tree/guides/contexts.md#archive) and choose **Delete…**. An open context has to be parked first.
 - **A note:** save it empty. A copy can stay with a tab or window you closed before, until Firefox forgets it, and in a tool's request, until newer ones replace it.
 
 ## Remove everything
 
-In Firefox, open the **Add-ons Manager** (`about:addons`), click **⋯** next to Context Tree, and choose **Remove**. Firefox deletes what Context Tree stored: contexts, archive, notes and settings. **This can't be undone.** [Keep what you still need](https://pimlock.github.io/firefox-context-tree/help/faq.md#what-happens-to-my-contexts-if-i-remove-context-tree) first.
+In Firefox, open the **Add-ons Manager** (`about:addons`), click **⋯** next to Context Tree, and choose **Remove**. Firefox deletes what Context Tree stored: contexts, archive, notes and settings. **This can't be undone.** [Keep what you still need](https://pimlock.github.io/context-tree/help/faq.md#what-happens-to-my-contexts-if-i-remove-context-tree) first.
 
 Tabs that are open, and tabs and windows you closed lately, parked ones too, keep their names, notes, times and places in the tree in Firefox's own session data until Firefox forgets them.
 
@@ -990,7 +990,7 @@ Without Homebrew, delete `~/.local/bin/context-tree` instead of the second line.
 
 Context Tree is open source: the GitHub sign at the top of this page leads to its code. Firefox lists what an add-on may do in the **Add-ons Manager**, under **Permissions and data**.
 
-If you have a question, [ask on GitHub](https://pimlock.github.io/firefox-context-tree/help/faq.md#something-else-is-wrong). What you write there is public.
+If you have a question, [ask on GitHub](https://pimlock.github.io/context-tree/help/faq.md#something-else-is-wrong). What you write there is public.
 
 # Work with an AI agent
 
@@ -1006,7 +1006,7 @@ You need macOS or Linux, and an agent that can run commands. Everything else in 
 
 > **Note**
 >
-> What an agent reads usually goes to the company that runs its AI model. Allow only contexts that you would show it. See [Privacy](https://pimlock.github.io/firefox-context-tree/help/privacy.md#what-tools-can-read).
+> What an agent reads usually goes to the company that runs its AI model. Allow only contexts that you would show it. See [Privacy](https://pimlock.github.io/context-tree/help/privacy.md#what-tools-can-read).
 
 ## Set it up
 
@@ -1017,7 +1017,7 @@ You do this once, in a terminal.
    brew install pimlock/tap/context-tree
    context-tree setup --write
    ```
-   For Linux, or without Homebrew, see [Install](https://pimlock.github.io/firefox-context-tree/integrations/cli-and-read-only.md#install). `--write` lets the agent propose changes. Leave it out if it should only read.
+   For Linux, or without Homebrew, see [Install](https://pimlock.github.io/context-tree/integrations/cli-and-read-only.md#install). `--write` lets the agent propose changes. Leave it out if it should only read.
 
 2. **Allow it in Firefox.** When `setup` asks for it, open **Settings → Tools and agents** in Context Tree and turn on the first switch. A request named **Command line** appears. Check that its code is the one in the terminal, choose the contexts, and click **Approve**. The first time, Firefox asks for your permission too: click **Allow**.
 
@@ -1037,11 +1037,11 @@ All your agents and your terminal share this one access, with the name **Command
 - "Add a note to each flat that says what it costs."
 - "Close the tabs of pull requests that are merged."
 
-When the agent proposes something, the Context Tree button in the toolbar shows a number. Click it, or run **Approve action** in the [command palette](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md) (<kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux)). Compare the code, look at the list, and click **Approve and run now**. [More about approving](https://pimlock.github.io/firefox-context-tree/integrations/actions.md)
+When the agent proposes something, the Context Tree button in the toolbar shows a number. Click it, or run **Approve action** in the [command palette](https://pimlock.github.io/context-tree/guides/command-palette.md) (<kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux)). Compare the code, look at the list, and click **Approve and run now**. [More about approving](https://pimlock.github.io/context-tree/integrations/actions.md)
 
 An agent can move and close tabs, write notes, change the tree and archive contexts. Without asking, it can go to a tab or context it may read, and open it if it is parked. But it can't make a new context or open new pages. To move tabs to a new context, make it first.
 
-It sees parked contexts only if you tick **Parked contexts too**. You can change all this at any time in [**Settings → Tools and agents**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#what-each-tool-can-do).
+It sees parked contexts only if you tick **Parked contexts too**. You can change all this at any time in [**Settings → Tools and agents**](https://pimlock.github.io/context-tree/reference/settings.md#what-each-tool-can-do).
 
 ## What protects your tabs
 
@@ -1052,7 +1052,7 @@ It sees parked contexts only if you tick **Parked contexts too**. You can change
 - **You can look back.** **Action event log** in the palette lists what was done, for whom, and how it was approved.
 - **You can stop it.** **Remove access** in Settings ends it at once, even in the middle of a request.
 
-If you trust an agent with a big cleanup, you can [let it work without asking](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#let-a-tool-change-tabs-without-asking), for five minutes or for good.
+If you trust an agent with a big cleanup, you can [let it work without asking](https://pimlock.github.io/context-tree/integrations/actions.md#let-a-tool-change-tabs-without-asking), for five minutes or for good.
 
 ## Use MCP instead
 
@@ -1089,7 +1089,7 @@ The agent's first command tells it how to ask for access: it runs `context-tree 
 
 > Install the context-tree command, allow it in Firefox, and read your contexts from a terminal.
 
-`context-tree` is a small program for the terminal, for macOS and Linux. It connects other tools with Context Tree: your terminal, [AI agents](https://pimlock.github.io/firefox-context-tree/integrations/agents.md) and [Alfred](https://pimlock.github.io/firefox-context-tree/integrations/alfred.md). You don't need it for anything in Firefox itself.
+`context-tree` is a small program for the terminal, for macOS and Linux. It connects other tools with Context Tree: your terminal, [AI agents](https://pimlock.github.io/context-tree/integrations/agents.md) and [Alfred](https://pimlock.github.io/context-tree/integrations/alfred.md). You don't need it for anything in Firefox itself.
 
 Each tool has a name and its own access. Your terminal and your agents share the name `cli`, which Firefox shows as **Command line**. Alfred has the name `alfred`.
 
@@ -1103,7 +1103,7 @@ Each tool has a name and its own access. Your terminal and your agents share the
    ```
    On macOS or Linux without Homebrew:
    ```sh
-   curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh
+   curl -fsSL https://pimlock.github.io/context-tree/install.sh | sh
    ```
 
 2. **Connect it with Firefox.** After Homebrew:
@@ -1124,10 +1124,10 @@ Each tool has a name and its own access. Your terminal and your agents share the
 
 The script downloads the latest version to `~/.local/bin`, checks its SHA-256 checksum, and registers it with Firefox (`context-tree setup --no-pair`).
 
-- **A certain version:** `curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s v1.4.0`
+- **A certain version:** `curl -fsSL https://pimlock.github.io/context-tree/install.sh | sh -s v1.4.0`
 - **Another folder:** set `CONTEXT_TREE_BIN_DIR`
 - **Without registering it:** set `CONTEXT_TREE_SKIP_REGISTER=1`
-- **For the experimental Chrome version:** `curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s -- --browser chrome` (or `chromium`)
+- **For the experimental Chrome version:** `curl -fsSL https://pimlock.github.io/context-tree/install.sh | sh -s -- --browser chrome` (or `chromium`)
 
 The examples on this page use the short name `context-tree`. It works if its folder is on your `PATH`. If not, use the full path. The commands themselves print the full path when it is needed, and Settings shows it once the program has connected.
 
@@ -1140,9 +1140,9 @@ The examples on this page use the short name `context-tree`. It works if its fol
 
 It also replaces older ones, and removes the files of the old Python bridge from `~/.context-tree`.
 
-Run `context-tree setup` again to repair the connection. Tools you approved stay approved. `--no-pair` only registers the program, `--no-wait` doesn't wait for Firefox, and `context-tree setup --remove` removes the file. [Remove everything](https://pimlock.github.io/firefox-context-tree/help/privacy.md#remove-everything) has the rest.
+Run `context-tree setup` again to repair the connection. Tools you approved stay approved. `--no-pair` only registers the program, `--no-wait` doesn't wait for Firefox, and `context-tree setup --remove` removes the file. [Remove everything](https://pimlock.github.io/context-tree/help/privacy.md#remove-everything) has the rest.
 
-`setup` and `doctor` are for Firefox, unless you add `--browser chrome` or `--browser chromium` for the [experimental Chrome version](https://github.com/pimlock/firefox-context-tree/blob/main/chrome/README.md#native-host).
+`setup` and `doctor` are for Firefox, unless you add `--browser chrome` or `--browser chromium` for the [experimental Chrome version](https://github.com/pimlock/context-tree/blob/main/chrome/README.md#native-host).
 
 ## Approve a tool
 
@@ -1160,7 +1160,7 @@ Run `context-tree setup` again to repair the connection. Tools you approved stay
    - **All contexts, now and later**, or only the ones you tick.
    - **Parked contexts too**: also read them while they are parked. Reading doesn't open them.
    - **Tab notes**: also read your notes.
-   - **Changes to tabs**: **Read only**, **Ask first** or **Don’t ask**. See [Changes and approval](https://pimlock.github.io/firefox-context-tree/integrations/actions.md).
+   - **Changes to tabs**: **Read only**, **Ask first** or **Don’t ask**. See [Changes and approval](https://pimlock.github.io/context-tree/integrations/actions.md).
 
 4. **Click Approve.** The first time, Firefox asks for its permission as well. Choose **Allow**. If you choose **Deny**, the tool is not approved, and you can click **Approve** again.
 
@@ -1190,11 +1190,11 @@ context-tree open CONTEXT           # go to a context, and open it if it is park
 
 `contexts` shows each context's state, number of tabs, name and ID. `context` shows each tab's title, site, ID and note, if notes are allowed, and marks the active and pinned tabs. A tab that failed to load has its earlier title and **(couldn't load)**.
 
-Add `--json` for output that programs can read. `context-tree help` lists everything. To change tabs, see [Changes and approval](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#propose-a-change).
+Add `--json` for output that programs can read. `context-tree help` lists everything. To change tabs, see [Changes and approval](https://pimlock.github.io/context-tree/integrations/actions.md#propose-a-change).
 
 ## Change or remove access
 
-[**Settings → Tools and agents**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#what-each-tool-can-do) lists every approved tool. A change works at once, also for a request that is running:
+[**Settings → Tools and agents**](https://pimlock.github.io/context-tree/reference/settings.md#what-each-tool-can-do) lists every approved tool. A change works at once, also for a request that is running:
 
 - Click **Read only**, **Ask first** or **Don’t ask**.
 - Click the line below to choose other contexts, or kinds of changes that need no approval.
@@ -1287,7 +1287,7 @@ If the tool isn't approved yet, `status --json` ends with `5` and prints one doc
 
 A tool can propose changes to your tabs: move or close them, write notes, change the tree, or archive a context. It sends them as one **request**. Firefox shows you the tabs in it, and nothing changes until you approve, unless you [let the tool work without asking](#let-a-tool-change-tabs-without-asking).
 
-The tool needs **Ask first** or **Don’t ask** in [**Settings → Tools and agents**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#what-each-tool-can-do). It can change only what it may read.
+The tool needs **Ask first** or **Don’t ask** in [**Settings → Tools and agents**](https://pimlock.github.io/context-tree/reference/settings.md#what-each-tool-can-do). It can change only what it may read.
 
 ## Approve a request
 
@@ -1399,7 +1399,7 @@ A request has up to **100 operations**. Each has a `type`:
 - **`note`** replaces the whole note, up to 10,000 characters. `""` removes it. Without `tabId`, and with `archive`, it is the note of the context.
 - **`reparent`** puts a tab under another one, and Firefox's tab bar follows. `parentId: null` puts it at the top level. A pinned tab can only go under a pinned one, and a tab and its parent must be in the same tab group. Otherwise it fails with `invalid_params`, and the message says why.
 - **`includeDescendants`** takes the child tabs along. It is `false` unless you set it. When a parent closes or leaves without them, they move up to the nearest tab above that stays.
-- **`archive`** saves a context, closes its window, and puts it in the [archive](https://pimlock.github.io/firefox-context-tree/guides/contexts.md#archive). Tools can't see it or bring it back after that, so it must be the last operation on its context. If the window lacks saved tabs that you didn't close, only you can decide to lose them: the request is refused with `conflict`, and nothing in it runs.
+- **`archive`** saves a context, closes its window, and puts it in the [archive](https://pimlock.github.io/context-tree/guides/contexts.md#archive). Tools can't see it or bring it back after that, so it must be the last operation on its context. If the window lacks saved tabs that you didn't close, only you can decide to lose them: the request is refused with `conflict`, and nothing in it runs.
 - Changing a parked context needs **Parked contexts too**. Changing notes needs **Tab notes**.
 
 **Parked contexts, and contexts that become empty**
@@ -1433,12 +1433,12 @@ If a request leaves a context without tabs, its saved tabs that aren't open are 
 
 ## Set it up
 
-1. Install the [`context-tree` command](https://pimlock.github.io/firefox-context-tree/integrations/cli-and-read-only.md#install):
+1. Install the [`context-tree` command](https://pimlock.github.io/context-tree/integrations/cli-and-read-only.md#install):
    ```sh
    brew install pimlock/tap/context-tree
    context-tree setup
    ```
-2. Download `Firefox-Contexts.alfredworkflow` from the [latest version](https://github.com/pimlock/firefox-context-tree/releases/latest) and open it. Alfred asks to import it.
+2. Download `Firefox-Contexts.alfredworkflow` from the [latest version](https://github.com/pimlock/context-tree/releases/latest) and open it. Alfred asks to import it.
 3. Type `bw` in Alfred and press <kbd>Return</kbd> on **Pair Alfred with Context Tree**. Alfred shows a code.
 4. In Firefox, open **Settings → Tools and agents** in Context Tree. Check that the code is the same, choose the contexts Alfred may see, and click **Approve**. If Firefox asks for its permission, click **Allow**.
 
@@ -1472,9 +1472,9 @@ Each **tab** in `bwt` shows its context, the tabs above it, its note, and when y
 
 ## Change tabs from Alfred
 
-At first, Alfred can only read. The first time you close or move a tab, or write a note, it offers to ask for more. Press <kbd>Return</kbd>, and approve the new code in [**Settings → Tools and agents**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#what-each-tool-can-do) with **Ask first**.
+At first, Alfred can only read. The first time you close or move a tab, or write a note, it offers to ask for more. Press <kbd>Return</kbd>, and approve the new code in [**Settings → Tools and agents**](https://pimlock.github.io/context-tree/reference/settings.md#what-each-tool-can-do) with **Ask first**.
 
-After that, each change shows a code in large type and waits until you [approve it in Firefox](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#approve-a-request). You can let Alfred make some kinds of changes [without asking](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#for-one-tool).
+After that, each change shows a code in large type and waits until you [approve it in Firefox](https://pimlock.github.io/context-tree/integrations/actions.md#approve-a-request). You can let Alfred make some kinds of changes [without asking](https://pimlock.github.io/context-tree/integrations/actions.md#for-one-tool).
 
 **What Alfred doesn't show**
 
@@ -1486,13 +1486,13 @@ After that, each change shows a code in large type and waits until you [approve 
 
 > The local API (protocol 3) that the context-tree command, its MCP server and Alfred use, for programs of your own.
 
-This page is for programmers. To use Context Tree from a script, the [`context-tree` command](https://pimlock.github.io/firefox-context-tree/integrations/cli-and-read-only.md) with `--json` is easier.
+This page is for programmers. To use Context Tree from a script, the [`context-tree` command](https://pimlock.github.io/context-tree/integrations/cli-and-read-only.md) with `--json` is easier.
 
 ## Local API (protocol 3)
 
 Programs, called **clients** here, reach Context Tree through the `context-tree` host. Firefox starts the host over native messaging, and the host listens on a Unix socket. The `context-tree` command, its MCP server and the Alfred workflow all speak this protocol, and you can write your own client.
 
-[`api/v3.schema.json`](https://github.com/pimlock/firefox-context-tree/blob/main/api/v3.schema.json) is the source of truth: a JSON Schema for the envelope, every method's params and result, and the error codes. [`api/README.md`](https://github.com/pimlock/firefox-context-tree/blob/main/api/README.md) describes the transport. This page summarises both.
+[`api/v3.schema.json`](https://github.com/pimlock/context-tree/blob/main/api/v3.schema.json) is the source of truth: a JSON Schema for the envelope, every method's params and result, and the error codes. [`api/README.md`](https://github.com/pimlock/context-tree/blob/main/api/README.md) describes the transport. This page summarises both.
 
 To try a method without writing code, send one raw request and print every reply line:
 
@@ -1575,7 +1575,7 @@ Generate a random 32-byte token, keep it secret, and send only its SHA-256 diges
 
 ### Actions
 
-`action.submit` accepts up to 100 operations matching the [kinds of changes](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#kinds-of-changes) and a fresh 32-character hex `idempotencyKey`. Reusing the same key returns the existing batch; reusing it with different operations returns `invalid_params`.
+`action.submit` accepts up to 100 operations matching the [kinds of changes](https://pimlock.github.io/context-tree/integrations/actions.md#kinds-of-changes) and a fresh 32-character hex `idempotencyKey`. Reusing the same key returns the existing batch; reusing it with different operations returns `invalid_params`.
 
 An action result has one of three shapes:
 
@@ -1646,7 +1646,7 @@ Protocol 2 was the socket protocol of the old Python bridge, with one read-only 
 
 > The messages that Context Tree's own pages send to its background script, for people who work on its code.
 
-This page is for people who work on Context Tree's code. Other programs can't use these methods. They use the [local API](https://pimlock.github.io/firefox-context-tree/reference/api.md).
+This page is for people who work on Context Tree's code. Other programs can't use these methods. They use the [local API](https://pimlock.github.io/context-tree/reference/api.md).
 
 These methods are available only to Context Tree's own Firefox pages (sidebar, palette, settings). A failed call returns `{ok: false, error, code, params}`: `error` is the English message, and `code` and `params` identify it for translation (see `extension/errors.js`). The local socket returns only `error`.
 

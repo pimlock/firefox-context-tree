@@ -18,7 +18,7 @@ A note says why you kept something. There are three kinds:
 | A tab group | Right-click the group's name and choose **Add group note…** |
 | The whole context | Click the sheet of paper at the top of the sidebar |
 
-Click the sheet of paper on a tab or group to show or hide its note. To see all notes all the time, turn on [**Always show notes**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#appearance). Long notes then show three lines. Click **more** to read the rest.
+Click the sheet of paper on a tab or group to show or hide its note. To see all notes all the time, turn on [**Always show notes**](https://pimlock.github.io/context-tree/reference/settings.md#appearance). Long notes then show three lines. Click **more** to read the rest.
 
 While you write, <kbd>Enter</kbd> starts a new line and <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) saves. To remove a note, save it empty. The palette finds tabs by their notes too.
 
@@ -36,4 +36,4 @@ Context Tree keeps such text for a day at most, and only until you quit Firefox.
 
 The small label on a tab, such as **5m** or **2d**, says how long ago you opened it. Hover over the tab for the exact time, and for when you last viewed it. Both are kept when you move, unload or park the tab. Tabs from before you installed Context Tree have no label.
 
-You can hide the labels in [**Settings → Appearance**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#appearance).
+You can hide the labels in [**Settings → Appearance**](https://pimlock.github.io/context-tree/reference/settings.md#appearance).

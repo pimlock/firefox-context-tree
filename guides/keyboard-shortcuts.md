@@ -14,7 +14,7 @@ This page shows the keys for your computer. On a Mac, hover over a key's signs t
 | **Toggle sidebar**, in this window | <kbd>Control+Command+S</kbd> (macOS) / <kbd>Alt+Shift+L</kbd> (Windows/Linux) |
 | **Go to previous tab** in this window, and back | <kbd>Control+Command+U</kbd> (macOS) / <kbd>Alt+U</kbd> (Windows/Linux) |
 
-To change one, open [**Settings → Shortcuts**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#shortcuts) and click **Edit in Firefox**.
+To change one, open [**Settings → Shortcuts**](https://pimlock.github.io/context-tree/reference/settings.md#shortcuts) and click **Edit in Firefox**.
 
 **A key does nothing, or opens a menu**
 
@@ -92,7 +92,7 @@ You stay on the tab you are viewing, unless you had closed that one. If you clic
 | --- | --- |
 | <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) | Save |
 | <kbd>Enter</kbd> | Start a new line |
-| <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Close without saving. Your text is [offered again](https://pimlock.github.io/firefox-context-tree/guides/names-and-notes.md#text-you-didnt-save) |
+| <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Close without saving. Your text is [offered again](https://pimlock.github.io/context-tree/guides/names-and-notes.md#text-you-didnt-save) |
 
 ## In the command palette
 
@@ -103,7 +103,7 @@ You stay on the tab you are viewing, unless you had closed that one. If you clic
 | <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) | **Switch** to a parked context |
 | <kbd>Right</kbd>, at the end of the text | See all actions for a context or tab |
 | <kbd>Left</kbd>, at the start of the text | Go back from the actions |
-| <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Close the palette. A name or note that you are typing is not saved, but [offered again](https://pimlock.github.io/firefox-context-tree/guides/names-and-notes.md#text-you-didnt-save) |
+| <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Close the palette. A name or note that you are typing is not saved, but [offered again](https://pimlock.github.io/context-tree/guides/names-and-notes.md#text-you-didnt-save) |
 | <kbd>Shift+Tab</kbd>, then <kbd>Enter</kbd> | Go back while you type a name or note |
 | `@`, `>`, `#`, in an empty field | Search contexts, commands or tabs |
 | <kbd>Tab</kbd>, <kbd>Shift+Tab</kbd> | Change what to search. In **All**, see all results of this kind |
@@ -123,6 +123,6 @@ On a Mac, <kbd>Control+N</kbd> and <kbd>Control+P</kbd> also move through the re
 
 <kbd>Shift+Delete</kbd>, and <kbd>Shift+Backspace</kbd> in an empty field, still close and park. For a few more versions, <kbd>Option+D</kbd> (macOS) / <kbd>Alt+D</kbd> (Windows/Linux) still takes child tabs along, and <kbd>Control+Shift+1</kbd> (macOS) / <kbd>Ctrl+Shift+1</kbd> (Windows/Linux) and <kbd>Control+Shift+2</kbd> (macOS) / <kbd>Ctrl+Shift+2</kbd> (Windows/Linux) turn on **Parked contexts** and **Recently closed**, unless you gave these other keys.
 
-Search keys you chose in [**Settings → Search**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#keys-for-the-search-buttons) stay. If the palette now needs one for an action, that search gets its default key back, and Settings says so. If you had given that default key to another search, it keeps its older one.
+Search keys you chose in [**Settings → Search**](https://pimlock.github.io/context-tree/reference/settings.md#keys-for-the-search-buttons) stay. If the palette now needs one for an action, that search gets its default key back, and Settings says so. If you had given that default key to another search, it keeps its older one.
 
 The three search keys do nothing while you search only contexts or commands. Firefox doesn't use them then either, so <kbd>Command+B</kbd> (macOS) / <kbd>Ctrl+B</kbd> (Windows/Linux) doesn't open its bookmarks. A key that also edits text, such as one that selects all, still does that.

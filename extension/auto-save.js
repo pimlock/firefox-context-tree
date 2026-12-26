@@ -277,12 +277,12 @@ async function isOlderWindow(windowId, context) {
   const {window} = context;
   if (!context.tabs.length || !window) return false;
   const known = savedWindows.get(windowId);
-  if (known?.contextId === context.id) return !known.isCurrent;
-  const names = await browser.sessions.getWindowValue(windowId, NAMES_KEY).catch(() => null);
-  const isNamed = window.savedAt === context.savedAt;
-  // 0.30.0 can have saved the context in this window, after going back to it. The first save finds out.
-  if (!names && !isNamed) return false;
-  return !isNamed || !names?.includes(window.name) || Boolean(currentWindow(context.id));
+  const isKnown = known?.contextId === context.id;
+  const names = isKnown ? known.names : await browser.sessions.getWindowValue(windowId, NAMES_KEY).catch(() => null);
+  // 0.30.0 can have opened the window, after going back to it. It then has no name, and can be the newer one.
+  if (!names?.length) return false;
+  if (isKnown) return !known.isCurrent;
+  return window.savedAt !== context.savedAt || !names.includes(window.name) || Boolean(currentWindow(context.id));
 }
 
 function currentWindow(contextId) {

@@ -1763,6 +1763,33 @@ test("a window that 0.30.0 opened, after going back to it, is saved like any oth
   await isFollowed(again, windowId);
 });
 
+test("a window that 0.30.0 opened and did not save, after going back to it, is not called older (#356)", async () => {
+  for (const isRestored of [false, true]) {
+    const h = await settled(setup());
+    parkedWindowsReopen(h);
+    await ask(h, "context.park", {windowId: windowOf(h)});
+    // Still the name of the window that was parked.
+    const {window, savedAt} = stored(h);
+    assert.equal(window.savedAt, savedAt);
+    const old = {firefox: h.firefox, timers: [], globals: {setTimeout: () => 0, clearTimeout() {}}};
+    for (const group of Object.values(h.firefox.events)) for (const event of Object.values(group)) event.listeners = [];
+    Object.assign(old, loadOld(h.firefox, {globals: old.globals}));
+    let windowId = await openOld(old);
+    if (isRestored) await closeWindow(old, windowId);
+    const again = await updated(old);
+    Object.assign(stored(again), {window, savedAt});
+    if (isRestored) {
+      await pass(again, 700);
+      windowId = await reopenOld(again, windowId);
+    }
+    for (const time of [0, 700, 20000]) {
+      await pass(again, time);
+      const [{older}] = await ask(again, "context.list", {windowId});
+      assert.equal(older, false, `restored later: ${isRestored}, ${time} ms`);
+    }
+  }
+});
+
 // Random work in 0.30.0, the update, and random work after it. Each address, note and name has a number that counts up, so
 // no save may replace one by an older one, whichever window it comes from, and no saved tab may go.
 async function randomUpdate(seed, count = {}) {

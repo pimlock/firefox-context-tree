@@ -128,4 +128,22 @@ export default async function olderWindow(ctx) {
     await ctx.settle(time);
     assert.equal((await context()).older, false, `${time} ms after an update`);
   }
+
+  // A window that 0.30.0 opened and did not save, after going back to it: the context has a name, the window none.
+  await ctx.call(control, "context.save", {windowId: (await context()).windowId});
+  await control.evaluate(
+    async windowId => {
+      await browser.sessions.removeWindowValue(windowId, "contextWindow");
+      await browser.windows.remove(windowId);
+      await new Promise(resolve => setTimeout(resolve, 500));
+      const {window} = (await browser.sessions.getRecentlyClosed()).find(item => item.window);
+      await browser.sessions.restore(window.sessionId);
+    },
+    (await context()).windowId,
+  );
+  await until("it is back again", async () => (await context()).windowId !== null);
+  for (const time of [0, 3000]) {
+    await ctx.settle(time);
+    assert.equal((await context()).older, false, `${time} ms after going back to 0.30.0 and forward again`);
+  }
 }

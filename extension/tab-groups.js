@@ -303,8 +303,8 @@ async function groupClosed(windowId, tabs, groupId) {
   if (closed.length) moveClosed(windowId, closed, grouped, await windowGroups(windowId));
 }
 
-// Moves the tabs of a window from the `tree` order to the `desired` one, as moveInOrder does. When a tab closes meanwhile,
-// the others go on to their places.
+// Moves the tabs of a window from the `tree` order to the `desired` one, as moveInOrder does. When a tab closes or goes to
+// another window meanwhile, the others go on to their places.
 async function reorderTabs(windowId, tree, desired, moving) {
   const ids = new Set(moving.map(tab => tab.id));
   const groups = [];
@@ -328,7 +328,9 @@ async function reorderTabs(windowId, tree, desired, moving) {
     const open = new Map(now.map(tab => [tab.tabId, tab]));
     // A tab can also have left for another window.
     const left = wanted.filter(tab => open.has(tab.tabId));
-    invariant(left.length < wanted.length, "moveFailed", wanted[0].title);
+    // Or it was away and is back, as Firefox lists it here.
+    const isBack = left.filter(tab => newWindowIds.delete(tab.tabId)).length > 0;
+    invariant(isBack || left.length < wanted.length, "moveFailed", wanted[0].title);
     wanted = left.map(({tabId, groupId}) => ({...open.get(tabId), groupId}));
     // One that opened meanwhile stays behind the tab before it.
     now.forEach((tab, index) => {
@@ -343,7 +345,8 @@ async function reorderTabs(windowId, tree, desired, moving) {
 // groups it moves the fewest tabs; with groups it moves only the `moving` tabs, because a tab that moves alone leaves
 // its group. Firefox removes a group when its last tab leaves, so a group that keeps its tabs moves as one. The two tabs
 // of a split view move as one, and stay next to each other whatever `desired` says. Returns false, before it has moved
-// them all, when one of the tabs has closed, as the indexes are then wrong. `known` keeps the groups there were at first.
+// them all, when one of the tabs has closed or left the window, as the indexes are then wrong. `known` keeps the groups
+// there were at first.
 async function moveInOrder(windowId, tree, desired, moving, known) {
   const wanted = joinSplits(desired);
   const units = new Map(splitUnits(wanted).map(unit => [unit[0].tabId, unit]));
@@ -376,9 +379,9 @@ async function moveInOrder(windowId, tree, desired, moving, known) {
   // Firefox can end a split view that moves in one call with other tabs. It can also add a tab to the group it lands
   // beside. If that group moves later, the tab must not go with it, so it leaves before the next one moves.
   const isAlone = id => wholeIds.size > 0 || sizes.get(id) > 1;
-  const isClosed = () => tree.some(tab => removedTabIds.has(tab.tabId));
+  const isOneGone = () => tree.some(tab => hasLeftWindow(tab, windowId));
   for (const {ids: keys, groupId, index} of joinedMoves(tabMoves(moves, from, sizes, whole), MOVED_AT_ONCE, isAlone)) {
-    if (isClosed()) return false;
+    if (isOneGone()) return false;
     if (groupId) {
       await browser.tabGroups.move(groupId, {index});
       continue;
@@ -390,7 +393,7 @@ async function moveInOrder(windowId, tree, desired, moving, known) {
       await browser.tabs.ungroup(tabs.map(tab => tab.tabId));
     }
   }
-  if (isClosed()) return false;
+  if (isOneGone()) return false;
   if (grouped) await applyGroups(windowId, wanted, known);
   return true;
 }

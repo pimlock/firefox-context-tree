@@ -1137,6 +1137,37 @@ test("a tab moves to the right place while another one is still closing (#431)",
   }
 });
 
+test("a reopened tab that the user moves to another window while one is closing stays there (#446)", async () => {
+  for (const isMoved of [false, true]) {
+    const away = {id: "away", name: "Away", tabs: [tab("u")]};
+    const page = setup(row("x", "b", "c", "y", "z"), {contexts: {away}, firefox: {live: ["home", "away"]}});
+    const {tabs, sessions} = page.firefox.browser;
+    await page.request("tree.get");
+    await tabs.remove(page.native("b"));
+    await tabs.remove(page.native("x"));
+    page.firefox.finishClosing();
+    await page.request("tree.get");
+    const {query} = tabs;
+    let isWaiting = false;
+    tabs.query = async options => {
+      isWaiting ||= /closedTabsLeft/.test(new Error().stack);
+      return query(options);
+    };
+    await page.firefox.closeAnimated([page.native("z")]);
+    // Firefox puts it between c and y, and it belongs before c.
+    const closed = page.firefox.recentlyClosed.find(entry => entry.tab?.title === "b").tab;
+    const {tab: back} = await sessions.restore(closed.sessionId);
+    for (let waited = 0; !isWaiting && waited < 1000; waited++) await new Promise(resolve => setTimeout(resolve, 1));
+    assert.ok(isWaiting, "the reopened tab waits for the closing one");
+    if (isMoved) await tabs.move(back.id, {windowId: page.contextWindow("away"), index: -1});
+    page.firefox.finishClosing();
+    await page.request("tree.get");
+    await page.background.idle();
+    assert.equal(page.nativeStrip(), isMoved ? "c y" : "b c y");
+    assert.equal(page.nativeStrip(page.contextWindow("away")), isMoved ? "u b" : "u");
+  }
+});
+
 test("a group comes back when its tabs were closed one by one with the close button (#436)", async () => {
   for (const [isUngrouped, isAtOnce] of [
     [false, false],

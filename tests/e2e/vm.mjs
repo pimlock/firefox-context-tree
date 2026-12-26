@@ -10,13 +10,19 @@ import {fileURLToPath} from "node:url";
 import {parseArgs, promisify} from "node:util";
 import {desktopImage} from "../desktop/desktop.mjs";
 import {
+  FREE_MEMORY,
   MAX_FIREFOXES,
   REPO_ROOT,
+  RUN_MEMORY,
+  UNKNOWN,
   VM_PROFILE,
   docker,
   dockerEnv,
   ensureImage,
   imageTag,
+  memoryLimit,
+  outOfMemory,
+  readEndedForMemory,
   removeOldImages,
   vmStatus,
 } from "../vm/docker.mjs";
@@ -29,6 +35,9 @@ const BROWSERS = {
 };
 // Long enough for the slowest scenario on a busy VM. A run that hangs would keep its place for good.
 const RUN_SECONDS = 900;
+// How long a run that has a place waits for memory, and its exit code when there is still too little.
+const MEMORY_SECONDS = 300;
+const NO_MEMORY = 75;
 // A full benchmark takes about 7 minutes, and with a reference a bit more than twice that.
 const BENCH_SECONDS = 3600;
 const HOME = "/home/agent";
@@ -58,7 +67,11 @@ Runs this checkout, with uncommitted changes, in a container that is removed at 
 checkout, or one that git ignores, is copied in with the .mjs, .js and .json files next to it. At most ${MAX_FIREFOXES} runs over
 all checkouts have a browser at the same time; others wait. On macOS the containers are in a Colima VM of their own
 (profile ${VM_PROFILE}), which starts when needed; \`colima stop ${VM_PROFILE}\` stops it. \`clean\` keeps this checkout's images and
-those a container uses. Another checkout that needs a removed one builds it again.`;
+those a container uses. Another checkout that needs a removed one builds it again.
+
+A run waits until the VM has ${FREE_MEMORY} MB free, and its container gets at most ${RUN_MEMORY} MB for each job. When the kernel ended
+a process of its browser for memory, its result is unknown (????), not a failure: run it again. The exit code is then
+${UNKNOWN}, or 1 if another run failed.`;
 
 const OPTIONS = {
   all: {type: "boolean", default: false},
@@ -173,7 +186,7 @@ export function toHost(text, folders) {
 }
 
 /** Runs `body` with a container that has this checkout in it, and removes the container however that ends. */
-async function withContainer(body, {image, prepare} = BROWSERS.firefox) {
+async function withContainer(body, {image, prepare, browsers = 1} = BROWSERS.firefox) {
   const tag = await ensureImage(image());
   const env = await dockerEnv();
   const name = `ct-e2e-vm-${process.pid}-${randomBytes(3).toString("hex")}`;
@@ -192,6 +205,7 @@ async function withContainer(body, {image, prepare} = BROWSERS.firefox) {
     "docker",
     [
       ...["run", "--rm", "--interactive", "--init", "--name", name, "--label", `${LABEL}=${REPO_ROOT}`],
+      ...memoryLimit(RUN_MEMORY * browsers),
       ...["--shm-size", "2g", "--cap-drop", "ALL", "--security-opt", "no-new-privileges"],
       ...["--volume", "context-tree-e2e-cache:/cache"],
       ...[tag, "sh", "-c", "echo ready; exec cat >/dev/null"],
@@ -277,11 +291,34 @@ function checkExtension(extension) {
   }
 }
 
-/** Runs the drive.mjs of `folder` in the container for each run, `jobs` at a time, and returns the runs that failed. */
+// Waits for free memory, then says that the command starts. The place that the run has by then keeps others out.
+const START = `
+  tries=0
+  while [ "$(awk '/^MemAvailable:/ {print int($2 / 1024)}' /proc/meminfo)" -lt ${FREE_MEMORY} ]; do
+    [ "$tries" -gt 0 ] || echo "Waiting: the VM has less than ${FREE_MEMORY} MB of free memory…" >&2
+    tries=$((tries + 1))
+    [ "$tries" -le ${MEMORY_SECONDS / 2} ] || exit ${NO_MEMORY}
+    sleep 2
+  done
+  echo started
+  exec "$@"`;
+
+/** The mark of a run in the list: a run that lost a process to memory says nothing, also when it passed. */
+export function outcome(code, ended) {
+  if (code === NO_MEMORY) return {mark: "????", why: "out of memory: the VM had none free, so it did not start"};
+  if (ended) return {mark: "????", why: outOfMemory(ended)};
+  return {mark: code ? "FAIL" : "ok  "};
+}
+
+/**
+ * Runs the drive.mjs of `folder` in the container for each run, `jobs` at a time, and returns the names of the runs that
+ * failed and of those whose result is unknown.
+ */
 async function drive(container, runs, {command, folder = "tests/e2e", jobs = 1, options, extension}) {
   const checkout = resolve(extension ?? join(REPO_ROOT, "extension"));
   const alone = runs.length === 1;
   const failed = [];
+  const unknown = [];
   const queue = [...runs];
   const worker = async () => {
     for (let next = queue.shift(); next; next = queue.shift()) {
@@ -295,10 +332,12 @@ async function drive(container, runs, {command, folder = "tests/e2e", jobs = 1, 
       const folders = [[inside, out], [`${HOME}/extension`, checkout], ...(from ? [[to, from]] : [])];
       let output = "";
       let started = Date.now();
+      // With two jobs, both runs that share the container get the mark.
+      const before = await readEndedForMemory(container.name);
       const code = await container.exec(
         [
           ...["/opt/e2e/with-firefox.sh", String(MAX_FIREFOXES), "one", String(RUN_SECONDS)],
-          ...["sh", "-c", 'echo started; exec "$@"', "sh"],
+          ...["sh", "-c", START, "sh"],
           ...["node", `${folder}/drive.mjs`, command, target, "--out", inside, ...options],
         ],
         text => {
@@ -308,21 +347,25 @@ async function drive(container, runs, {command, folder = "tests/e2e", jobs = 1, 
       );
       output = toHost(output.replace("started\n", ""), folders);
       if (code === 124 || code === 137) output += `\nStopped after ${RUN_SECONDS} s\n`;
+      const {mark, why} = outcome(code, (await readEndedForMemory(container.name)) - before);
       const report = `${out}/report.json`;
       await container.copyOut(inside, out).catch(() => {});
       if (existsSync(report)) {
         const seen = JSON.parse(readFileSync(report, "utf8"));
         const where = {scenario: next.file ?? seen.scenario, extension: checkout, outDir: out};
-        writeFileSync(report, `${JSON.stringify({...seen, ...where}, null, 2)}\n`);
+        const result = why ? {ok: null, unknown: why} : {};
+        writeFileSync(report, `${JSON.stringify({...seen, ...where, ...result}, null, 2)}\n`);
       }
       const seconds = Math.round((Date.now() - started) / 1000);
-      if (code) failed.push(name);
+      if (why) unknown.push(name);
+      else if (code) failed.push(name);
+      if (why) output = output.replace(/^FAIL /m, "???? ");
       if (alone || code) process.stdout.write(output);
-      if (!alone) console.log(`${code ? "FAIL" : "ok  "} ${name} (${seconds} s)`);
+      if (!alone || why) console.log(`${mark} ${name} (${seconds} s)${why ? `: ${why}` : ""}`);
     }
   };
   await Promise.all(Array.from({length: jobs}, worker));
-  return failed;
+  return {failed, unknown, code: failed.length ? 1 : unknown.length ? UNKNOWN : 0};
 }
 
 async function run(targets, values) {
@@ -330,15 +373,18 @@ async function run(targets, values) {
   const runs = planRuns(targets, {...values, repeat: count("repeat", values.repeat)});
   const jobs = count("jobs", values.jobs, MAX_FIREFOXES);
   checkExtension(values.extension);
+  const setup = {...browser, browsers: jobs};
   return withContainer(async container => {
     const options = [...(await extensionOption(container, values.extension)), ...driveOptions(values)];
-    const failed = await drive(container, runs, {command: "run", folder, jobs, options, extension: values.extension});
+    const how = {command: "run", folder, jobs, options, extension: values.extension};
+    const {failed, unknown, code} = await drive(container, runs, how);
     if (runs.length > 1) {
-      console.log(`${runs.length - failed.length} of ${runs.length} runs passed.`);
+      console.log(`${runs.length - failed.length - unknown.length} of ${runs.length} runs passed.`);
       if (failed.length) console.log(`Failed: ${failed.sort().join(" ")}`);
     }
-    return failed.length ? 1 : 0;
-  }, browser);
+    if (unknown.length) console.log(`Unknown, run again: ${unknown.sort().join(" ")}`);
+    return code;
+  }, setup);
 }
 
 const driveOptions = ({locale, pref}) => [
@@ -355,8 +401,7 @@ async function shot([page], values) {
     const size = ["width", "height"].flatMap(side => (values[side] ? [`--${side}`, values[side]] : []));
     const options = [...(await extensionOption(container, values.extension)), ...driveOptions(values), ...size];
     const runs = [{name, file: page, out}];
-    const failed = await drive(container, runs, {command: "shot", options, extension: values.extension});
-    return failed.length ? 1 : 0;
+    return (await drive(container, runs, {command: "shot", options, extension: values.extension})).code;
   });
 }
 
@@ -366,6 +411,7 @@ async function bench(values) {
   const extension = resolve(values.extension ?? join(REPO_ROOT, "extension"));
   const time = new Date().toISOString().replace(/[:.]/g, "-");
   const out = resolve(values.out ?? join(REPO_ROOT, "tests/e2e/artifacts/perf", `result-${time}.json`));
+  const setup = {...BROWSERS.firefox, browsers: MAX_FIREFOXES};
   return withContainer(async container => {
     const options = [
       ...(await extensionOption(container, values.extension)),
@@ -386,6 +432,11 @@ async function bench(values) {
       ],
       text => process.stdout.write(text.replaceAll(inside, out)),
     );
+    const ended = await readEndedForMemory(container.name);
+    if (ended) {
+      console.error(outOfMemory(ended));
+      return UNKNOWN;
+    }
     if (code === 124 || code === 137) console.error(`Stopped after ${BENCH_SECONDS} s`);
     if (code) return 1;
     const result = JSON.parse(await docker(["exec", container.name, "cat", inside]));
@@ -402,7 +453,7 @@ async function bench(values) {
     mkdirSync(dirname(out), {recursive: true});
     writeFileSync(out, `${JSON.stringify(result, null, 2)}\n`);
     return 0;
-  });
+  }, setup);
 }
 
 async function clean() {

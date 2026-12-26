@@ -1,128 +1,126 @@
-# Keyboard Shortcuts
+# Keyboard shortcuts
 
-> Complete keyboard reference for the sidebar tree, command palette, and global shortcuts.
+> The keys of Context Tree, for the whole of Firefox, the sidebar and the command palette.
 
-Shortcuts below automatically match your operating system. On macOS, hover any symbol badge to see the full key names.
+This page shows the keys for your computer. On a Mac, hover over a key's signs to see their names.
 
-## Global shortcuts
+## Anywhere in Firefox
 
-View or customize these under [**Settings → Shortcuts → Edit in Firefox**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#shortcuts).
-
-| Action | Default shortcut |
+| Action | Key |
 | --- | --- |
 | Open **Contexts** | <kbd>Control+Command+J</kbd> (macOS) / <kbd>Alt+J</kbd> (Windows/Linux) |
-| Open **Command palette** | <kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux) |
-| **Search tabs** (opens the palette on **Tabs**) | <kbd>Control+Command+L</kbd> (macOS) / <kbd>Alt+L</kbd> (Windows/Linux) |
-| **Toggle sidebar** | <kbd>Control+Command+S</kbd> (macOS) / <kbd>Alt+Shift+L</kbd> (Windows/Linux) |
-| **Go to previous tab** (the tab you viewed before this one) | <kbd>Control+Command+U</kbd> (macOS) / <kbd>Alt+U</kbd> (Windows/Linux) |
+| Open the **Command palette** | <kbd>Control+Command+K</kbd> (macOS) / <kbd>Alt+K</kbd> (Windows/Linux) |
+| **Search tabs** | <kbd>Control+Command+L</kbd> (macOS) / <kbd>Alt+L</kbd> (Windows/Linux) |
+| **Toggle sidebar**, in this window | <kbd>Control+Command+S</kbd> (macOS) / <kbd>Alt+Shift+L</kbd> (Windows/Linux) |
+| **Go to previous tab** in this window, and back | <kbd>Control+Command+U</kbd> (macOS) / <kbd>Alt+U</kbd> (Windows/Linux) |
 
-**Go to previous tab** returns to the tab you viewed last in the same window. Press it again to come back. Every tab that was shown counts as viewed, also one you only passed through. Closed tabs are skipped, and an unloaded tab loads. This still works after Firefox restarts and in a context you parked and reopened. If there is no tab to go back to, nothing happens. To find a tab in another window, use **Search tabs**, which lists the most recently viewed first.
+To change one, open [**Settings → Shortcuts**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#shortcuts) and click **Edit in Firefox**.
 
-**Toggle sidebar** affects only the current window. If another sidebar (such as Firefox's bookmarks) is open, Context Tree replaces it.
+**A key does nothing, or opens a menu**
 
-On Windows and Linux, some default keys open a Firefox menu instead when Firefox runs in certain languages. **Settings → Shortcuts** then names the keys; choose **Edit in Firefox** there to set others. For example:
+- **Two commands have the same key.** Then only one works. **Settings → Shortcuts** names both.
+- **Firefox's own menu uses the key.** On Windows and Linux this happens in some languages, and **Settings → Shortcuts** names the keys. Examples are Estonian and Malay (**Contexts**), Finnish and Hungarian (**Command palette**), German and Dutch (**Search tabs** and **Toggle sidebar**), and Spanish (Spain), Portuguese and Danish (**Go to previous tab**).
+- **You use a Cyrillic or Arabic keyboard.** A menu can take other keys then, and Settings can't tell.
 
-- **Contexts**: Estonian and Malay
-- **Command palette**: Finnish and Hungarian
-- **Search tabs** and **Toggle sidebar**: German and Dutch
-- **Go to previous tab**: Spanish (Spain), Portuguese, and Danish
+**More about Go to previous tab**
 
-If two commands have the same key, for example after an update, only one of them works. **Settings → Shortcuts** then names both commands and the key; choose **Edit in Firefox** there to change one.
+Every tab that was shown counts as viewed, also one you only passed through. Closed tabs are skipped. It still works after Firefox starts again, and in a context you parked and opened. To find a tab in another window, use **Search tabs**, which lists the last viewed first.
 
-With a Cyrillic or Arabic keyboard layout, a menu can take other keys too, and Settings can't tell.
+**The keys changed in an update**
 
-**The keys changed: what happens to mine**
+Earlier versions opened **Contexts** with <kbd>Command+Shift+.</kbd> (macOS) / <kbd>Ctrl+Shift+.</kbd> (Windows/Linux) and the command palette with <kbd>Control+Shift+P</kbd> (macOS) / <kbd>Ctrl+Shift+,</kbd> (Windows/Linux). Websites such as Google Docs and GitHub use these too. **Search tabs** and **Toggle sidebar** had no key.
 
-Earlier versions opened **Contexts** with <kbd>Command+Shift+.</kbd> (macOS) / <kbd>Ctrl+Shift+.</kbd> (Windows/Linux) and the command palette with <kbd>Control+Shift+P</kbd> (macOS) / <kbd>Ctrl+Shift+,</kbd> (Windows/Linux), which websites such as Google Docs and GitHub also use. **Search tabs** and **Toggle sidebar** had no key.
+Firefox changed every key that you had never set yourself. A key that you set stays. To get an old key back, set it under **Edit in Firefox**.
 
-When Context Tree updates, Firefox switches every key you never changed to the new one. A key you set yourself stays. To get an old key back, set it under **Edit in Firefox**.
+## In the tab tree
 
-## Sidebar tab tree
-
-The tab tree is a single stop in the Tab order. The keys below work while a tab or group has focus.
+These work while a tab or group in the sidebar has the focus. Click one, or press <kbd>Down</kbd> in the sidebar's search field.
 
 | Key | Action |
 | --- | --- |
-| <kbd>Up</kbd>, <kbd>Down</kbd>, <kbd>Home</kbd>, <kbd>End</kbd>, <kbd>Page Up</kbd>, <kbd>Page Down</kbd> | Move between visible tabs |
-| <kbd>Right</kbd> | Expand a folded branch, or move to its first child |
-| <kbd>Left</kbd> | Fold a branch, or move to the parent |
-| <kbd>Enter</kbd> or <kbd>Space</kbd> | Show the tab (in selection mode, select or deselect it) |
-| <kbd>Shift</kbd> + <kbd>Up</kbd>, <kbd>Down</kbd>, <kbd>Home</kbd>, <kbd>End</kbd>, <kbd>Page Up</kbd>, <kbd>Page Down</kbd>, or <kbd>Space</kbd> | Select a range of tabs |
-| <kbd>Backspace</kbd> (macOS) / <kbd>Delete</kbd> (Windows/Linux) | Close the tab, or the whole branch when folded |
-| <kbd>Command+Z</kbd> (macOS) / <kbd>Ctrl+Z</kbd> (Windows/Linux) | Undo the close, if it was the last thing you did in the sidebar. You stay on the tab you are viewing, unless the one you closed was the current one. A single tab keeps its back and forward history, and several tabs or a branch come back without it. Closing the tab you are viewing with the keyboard or the row's menu keeps the focus in the tab list, unless its page takes long to close. Clicking **×** leaves the focus where it was, for example in the page, and the key then goes there. Undoing the close of a single tab moves the focus to the page, so <kbd>Command+Z</kbd> (macOS) / <kbd>Ctrl+Z</kbd> (Windows/Linux) then goes there. To bring back more tabs, press <kbd>Command+Shift+T</kbd> (macOS) / <kbd>Ctrl+Shift+T</kbd> (Windows/Linux) there |
+| <kbd>Up</kbd>, <kbd>Down</kbd>, <kbd>Page Up</kbd>, <kbd>Page Down</kbd>, <kbd>Home</kbd>, <kbd>End</kbd> | Move through the tabs |
+| <kbd>Enter</kbd> or <kbd>Space</kbd> | Go to the tab. While you select several tabs, select this one |
+| <kbd>Right</kbd> | Show the child tabs, or go to the first one |
+| <kbd>Left</kbd> | Hide the child tabs, or go to the parent |
+| Letters | Go to the next tab that starts with them. `lodz` also finds “Łódź” |
+| <kbd>Shift</kbd> with a key that moves, or with <kbd>Space</kbd> | Select several tabs |
+| <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Stop selecting |
+| <kbd>Backspace</kbd> (macOS) / <kbd>Delete</kbd> (Windows/Linux) | Close the tab, and its branch if it is collapsed |
+| <kbd>Command+Z</kbd> (macOS) / <kbd>Ctrl+Z</kbd> (Windows/Linux) | Undo the close. See [below](#undo-a-close) |
 | <kbd>Command+D</kbd> (macOS) / <kbd>Ctrl+D</kbd> (Windows/Linux) | Duplicate the tab |
 | <kbd>Command+E</kbd> (macOS) / <kbd>Ctrl+E</kbd> (Windows/Linux) or <kbd>F2</kbd> | Rename the tab or group |
 | <kbd>Command+I</kbd> (macOS) / <kbd>Ctrl+I</kbd> (Windows/Linux) | Add or edit the note |
-| <kbd>Command+Shift+M</kbd> (macOS) / <kbd>Ctrl+Shift+M</kbd> (Windows/Linux) | Open **Move to…** |
-| <kbd>Option+Shift+Up</kbd> (macOS) / <kbd>Alt+Shift+Up</kbd> (Windows/Linux) / <kbd>Option+Shift+Down</kbd> (macOS) / <kbd>Alt+Shift+Down</kbd> (Windows/Linux) | Move the tab and its branch before or after its sibling |
-| <kbd>Option+Shift+Right</kbd> (macOS) / <kbd>Alt+Shift+Right</kbd> (Windows/Linux) / <kbd>Option+Shift+Left</kbd> (macOS) / <kbd>Alt+Shift+Left</kbd> (Windows/Linux) | Make the tab a child of the sibling above, or move it out of its parent |
-| <kbd>Menu</kbd> or <kbd>Shift+F10</kbd> | Open the tab context menu (includes **Show note** / **Hide note**, or **Show full note** / **Show less of note** for a long note while **Always show notes** is on) |
-| <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Leave selection mode |
-| Letters | Jump to the next tab whose title starts with them. Polish letters are optional: `lodz` finds “Łódź”. <kbd>Backspace</kbd> removes the last one, and closes no tab until 2 seconds later |
+| <kbd>Command+Shift+M</kbd> (macOS) / <kbd>Ctrl+Shift+M</kbd> (Windows/Linux) | **Move to…** |
+| <kbd>Option+Shift+Up</kbd> (macOS) / <kbd>Alt+Shift+Up</kbd> (Windows/Linux), <kbd>Option+Shift+Down</kbd> (macOS) / <kbd>Alt+Shift+Down</kbd> (Windows/Linux) | Move the tab and its branch up or down |
+| <kbd>Option+Shift+Right</kbd> (macOS) / <kbd>Alt+Shift+Right</kbd> (Windows/Linux) | Make it a child of the tab above |
+| <kbd>Option+Shift+Left</kbd> (macOS) / <kbd>Alt+Shift+Left</kbd> (Windows/Linux) | Move it out of its parent |
+| <kbd>Shift+F10</kbd> or <kbd>Menu</kbd> | Open the tab's menu |
 
-Keyboard reordering (<kbd>Option+Shift</kbd> (macOS) / <kbd>Alt+Shift</kbd> (Windows/Linux) + arrows) follows the same rules as dragging: pinned tabs stay before unpinned tabs, and never go under one.
+**Duplicate** and **Move to…** work for all selected tabs when you press them on one of these. Pinned tabs stay above the others, also when you move tabs with the keyboard.
 
-In the tab menu, <kbd>Up</kbd> and <kbd>Down</kbd> move between items and wrap around, <kbd>Home</kbd> and <kbd>End</kbd> jump to the first and last item, <kbd>Enter</kbd> chooses, and <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) closes the menu.
+In the menu, the arrow keys, <kbd>Home</kbd> and <kbd>End</kbd> move, <kbd>Enter</kbd> chooses, and <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) closes it. For the menu below the tabs, press <kbd>Shift+F10</kbd> on **+ New tab**.
 
-**Duplicate** and **Move to…** apply to all selected tabs when you press them on one of these, as in the tab menu.
+After you type letters, <kbd>Backspace</kbd> removes the last one. It closes a tab again 2 seconds later.
 
-### Sidebar search
+### Undo a close
+
+<kbd>Command+Z</kbd> (macOS) / <kbd>Ctrl+Z</kbd> (Windows/Linux) works if closing was the last thing you did in the sidebar, and the focus is still there. A single tab comes back with the history behind its Back button. Several tabs or a branch come back without it.
+
+You stay on the tab you are viewing, unless you had closed that one. If you clicked × with the mouse, the focus can still be in the page, and the key goes there. After a single tab is back, the focus is in the page too. To bring back more, press <kbd>Command+Shift+T</kbd> (macOS) / <kbd>Ctrl+Shift+T</kbd> (Windows/Linux) then.
+
+## In the sidebar's search
 
 | Key | Action |
 | --- | --- |
-| <kbd>/</kbd> or <kbd>Command+F</kbd> (macOS) / <kbd>Ctrl+F</kbd> (Windows/Linux) | Jump to the search field from anywhere in the sidebar |
-| <kbd>Enter</kbd> | Open the first match |
-| <kbd>Down</kbd> | Move into the tree |
+| <kbd>/</kbd> or <kbd>Command+F</kbd> (macOS) / <kbd>Ctrl+F</kbd> (Windows/Linux) | Go to the search field, from anywhere in the sidebar |
+| <kbd>Enter</kbd> | Go to the first match |
+| <kbd>Down</kbd> | Move into the tab tree |
 | <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Clear the search |
 
-### Move to… dialog
-
-The sidebar's **Move to…** dialog opens with its search field focused. Type to filter destination contexts with the same matching and [order](https://pimlock.github.io/firefox-context-tree/guides/command-palette.md#result-ordering) as the command palette. When the text isn't the name of an existing context, the list also offers **New context “…”**, which moves the tabs into a new context with that name.
+## In the “Move to…” window
 
 | Key | Action |
 | --- | --- |
-| <kbd>Up</kbd>, <kbd>Down</kbd> | Move through destinations |
-| <kbd>Enter</kbd> | Move to the highlighted destination |
-| <kbd>Command+D</kbd> (macOS) / <kbd>Ctrl+D</kbd> (Windows/Linux) | Toggle **Include descendants** |
+| <kbd>Up</kbd>, <kbd>Down</kbd> | Choose a context |
+| <kbd>Enter</kbd> | Move there. A name that no context has makes a new one |
+| <kbd>Command+D</kbd> (macOS) / <kbd>Ctrl+D</kbd> (Windows/Linux) | Take the child tabs along, or not |
 | <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Close without moving |
 
-### Tab note dialog
+## While you write a note
 
 | Key | Action |
 | --- | --- |
-| <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) | Save the note, wherever focus is in the dialog |
+| <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) | Save |
 | <kbd>Enter</kbd> | Start a new line |
 | <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Close without saving |
 
-## Command palette
+## In the command palette
 
 | Key | Action |
 | --- | --- |
-| <kbd>Up</kbd>, <kbd>Down</kbd>, <kbd>Page Up</kbd>, <kbd>Page Down</kbd> | Move through results (long lists load more rows as you move down) |
-| <kbd>Enter</kbd> | Choose the highlighted result |
-| <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) | **Switch** to a saved context, parking the current one |
-| <kbd>Right</kbd> (cursor at end of query) | Open actions for the highlighted context or tab |
-| <kbd>Left</kbd> or <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Step back from actions with your query intact |
-| `@`, `>`, `#` (empty query) | Jump to **Contexts**, **Commands**, or **Tabs** (the current mode's prefix keeps the mode) |
-| <kbd>Tab</kbd> / <kbd>Shift+Tab</kbd> | Switch modes (or expand a section in **All**) |
-| <kbd>Backspace</kbd> (empty query) | Return to **All** |
-| <kbd>Command+X</kbd> (macOS) / <kbd>Ctrl+X</kbd> (Windows/Linux) | Close the highlighted tab or park the highlighted open context (cuts when text is selected) |
-| <kbd>Command+D</kbd> (macOS) / <kbd>Ctrl+D</kbd> (Windows/Linux) | Duplicate the highlighted tab, or toggle **Include descendants** while moving |
-| <kbd>Command+E</kbd> (macOS) / <kbd>Ctrl+E</kbd> (Windows/Linux) or <kbd>F2</kbd> | Rename the highlighted tab or context |
+| <kbd>Up</kbd>, <kbd>Down</kbd>, <kbd>Page Up</kbd>, <kbd>Page Down</kbd> | Move through the results |
+| <kbd>Enter</kbd> | Choose the highlighted one |
+| <kbd>Command+Enter</kbd> (macOS) / <kbd>Ctrl+Enter</kbd> (Windows/Linux) | **Switch** to a parked context |
+| <kbd>Right</kbd>, at the end of the text | See all actions for a context or tab |
+| <kbd>Left</kbd> or <kbd>Escape</kbd> (macOS) / <kbd>Esc</kbd> (Windows/Linux) | Go back from the actions |
+| `@`, `>`, `#`, in an empty field | Search contexts, commands or tabs |
+| <kbd>Tab</kbd>, <kbd>Shift+Tab</kbd> | Change what to search. In **All**, see all results of this kind |
+| <kbd>Backspace</kbd>, in an empty field | Search everything |
+| <kbd>Command+X</kbd> (macOS) / <kbd>Ctrl+X</kbd> (Windows/Linux) | Close the tab, or park the open context. With selected text, cut it |
+| <kbd>Command+D</kbd> (macOS) / <kbd>Ctrl+D</kbd> (Windows/Linux) | Duplicate the tab. While moving, take the child tabs along or not |
+| <kbd>Command+E</kbd> (macOS) / <kbd>Ctrl+E</kbd> (Windows/Linux) or <kbd>F2</kbd> | Rename the tab or context |
 | <kbd>Command+I</kbd> (macOS) / <kbd>Ctrl+I</kbd> (Windows/Linux) | Add or edit its note |
-| <kbd>Command+Shift+M</kbd> (macOS) / <kbd>Ctrl+Shift+M</kbd> (Windows/Linux) | Open **Move to…** for the highlighted tab |
-| <kbd>Command+B</kbd> (macOS) / <kbd>Ctrl+B</kbd> (Windows/Linux) | Toggle **Bookmarks** search |
-| <kbd>Command+P</kbd> (macOS) / <kbd>Ctrl+P</kbd> (Windows/Linux) | Toggle **Parked contexts** search |
-| <kbd>Command+R</kbd> (macOS) / <kbd>Ctrl+R</kbd> (Windows/Linux) | Toggle **Recently closed tabs** search |
+| <kbd>Command+Shift+M</kbd> (macOS) / <kbd>Ctrl+Shift+M</kbd> (Windows/Linux) | **Move to…** |
+| <kbd>Command+B</kbd> (macOS) / <kbd>Ctrl+B</kbd> (Windows/Linux) | Search **Bookmarks** too, or not |
+| <kbd>Command+P</kbd> (macOS) / <kbd>Ctrl+P</kbd> (Windows/Linux) | Search **Parked contexts** too, or not |
+| <kbd>Command+R</kbd> (macOS) / <kbd>Ctrl+R</kbd> (Windows/Linux) | Search **Recently closed** tabs too, or not |
 
-The keys for one result also work in its list of actions, which shows them. Deleting a parked context, or removing a tab from one, has no key: choose it from that list. On macOS, <kbd>Control+N</kbd> and <kbd>Control+P</kbd> also move through results.
+On a Mac, <kbd>Control+N</kbd> and <kbd>Control+P</kbd> also move through the results.
 
 **Older keys, and search keys you changed**
 
-<kbd>Shift+Backspace</kbd> with an empty search field and <kbd>Shift+Delete</kbd> still close and park. For a few more releases, <kbd>Option+D</kbd> (macOS) / <kbd>Alt+D</kbd> (Windows/Linux) toggles **Include descendants**, and <kbd>Control+Shift+1</kbd> (macOS) / <kbd>Ctrl+Shift+1</kbd> (Windows/Linux) and <kbd>Control+Shift+2</kbd> (macOS) / <kbd>Ctrl+Shift+2</kbd> (Windows/Linux) toggle **Parked contexts** and **Recently closed tabs** unless you gave them other keys.
+<kbd>Shift+Delete</kbd>, and <kbd>Shift+Backspace</kbd> in an empty field, still close and park. For a few more versions, <kbd>Option+D</kbd> (macOS) / <kbd>Alt+D</kbd> (Windows/Linux) still takes child tabs along, and <kbd>Control+Shift+1</kbd> (macOS) / <kbd>Ctrl+Shift+1</kbd> (Windows/Linux) and <kbd>Control+Shift+2</kbd> (macOS) / <kbd>Ctrl+Shift+2</kbd> (Windows/Linux) turn on **Parked contexts** and **Recently closed**, unless you gave these other keys.
 
-Search keys you chose in [**Settings → Search**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#search) stay. If the palette now uses one for an action, that search gets its default key instead, and Settings says so. If you had already given a new default key to another search, the search it belongs to keeps its old key.
+Search keys you chose in [**Settings → Search**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#keys-for-the-search-buttons) stay. If the palette now needs one for an action, that search gets its default key back, and Settings says so. If you had given that default key to another search, it keeps its older one.
 
-**How search toggle keys behave in other palette modes**
-
-The search source keys toggle sources in **All** and **Tabs**. In other modes they do nothing, and Firefox doesn't act on them either: <kbd>Command+B</kbd> (macOS) / <kbd>Ctrl+B</kbd> (Windows/Linux) doesn't open its bookmarks sidebar while the palette is open. A source key that a text field also uses, such as one you set to select all, works in the field there.
+The three search keys do nothing while you search only contexts or commands. Firefox doesn't use them then either, so <kbd>Command+B</kbd> (macOS) / <kbd>Ctrl+B</kbd> (Windows/Linux) doesn't open its bookmarks. A key that also edits text, such as one that selects all, still does that.

@@ -1,57 +1,56 @@
-# Alfred Workflow
+# Alfred
 
-> Browse and search your Firefox contexts from Alfred on macOS, switch to tabs, and propose changes you approve in Firefox.
+> Find and open contexts and tabs from Alfred on a Mac, and change them with your approval.
 
-The Alfred workflow lets you browse contexts, search tabs, and propose tab changes from Alfred on macOS. It uses the `context-tree` command and pairs as its own client (`alfred`), so you control what Alfred may read separately from other tools.
+[Alfred](https://www.alfredapp.com) is a launcher for the Mac. With this workflow you find your contexts and tabs from anywhere on your Mac, without going to Firefox first.
 
-## Setup
+## Set it up
 
-1. Install and set up the `context-tree` command (see [Command line & client pairing](https://pimlock.github.io/firefox-context-tree/integrations/cli-and-read-only.md#install)):
+1. Install the [`context-tree` command](https://pimlock.github.io/firefox-context-tree/integrations/cli-and-read-only.md#install):
    ```sh
    brew install pimlock/tap/context-tree
    context-tree setup
    ```
-2. Download `Firefox-Contexts.alfredworkflow` from the [latest release](https://github.com/pimlock/firefox-context-tree/releases/latest) and open it to import it into Alfred.
-3. Type `bw` in Alfred. On first run it shows **Pair Alfred with Context Tree** — press <kbd>Return</kbd> to get a pairing code.
-4. Open **Context Tree Settings → Tools and agents**, compare the code, choose which contexts Alfred may read, and click **Approve**. The first time, Firefox also asks for your permission: choose **Allow**.
+2. Download `Firefox-Contexts.alfredworkflow` from the [latest version](https://github.com/pimlock/firefox-context-tree/releases/latest) and open it. Alfred asks to import it.
+3. Type `bw` in Alfred and press <kbd>Return</kbd> on **Pair Alfred with Context Tree**. Alfred shows a code.
+4. In Firefox, open **Settings → Tools and agents** in Context Tree. Check that the code is the same, choose the contexts Alfred may see, and click **Approve**. If Firefox asks for its permission, click **Allow**.
 
-**Build from source, pair from a terminal, or use a custom binary path**
+Alfred has its own access, apart from your terminal and agents.
 
-- **Build from a checkout:** run `scripts/alfred.sh --open`.
-- **Pair from a terminal:** run `context-tree pair alfred`.
-- **Binary lookup:** the workflow checks `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin`, and then your `PATH`. To point it at another binary, set the workflow variable `CONTEXT_TREE_BIN`.
+**Other ways to install and pair it**
+
+- **From the source code:** run `scripts/alfred.sh --open`.
+- **Pair it from a terminal:** run `context-tree pair alfred`.
+- **If it can't find the program:** it looks in `/opt/homebrew/bin`, `/usr/local/bin`, `~/.local/bin` and your `PATH`. For another place, set the workflow variable `CONTEXT_TREE_BIN`.
 
 ## Keywords
 
-| Keyword | Action |
+| Type | To |
 | --- | --- |
-| `bw` | Lists the contexts Alfred may read (open ones first, then parked). Type to filter by name. |
-| `bwt` | Searches tab titles, URLs, and notes across those contexts. |
+| `bw` | See the contexts that Alfred may read, open ones first. Type more to find one by name |
+| `bwt` | Search their tabs by title, address and note |
 
-In `bw`:
+On a **context**, <kbd>Tab</kbd> lists its tabs. <kbd>Return</kbd> does the same on an open one, and opens a parked one. <kbd>Option+Return</kbd> goes to the window of an open one.
 
-- **Open context:** <kbd>Return</kbd> or <kbd>Tab</kbd> lists its tabs as a tree; <kbd>Option+Return</kbd> switches to its window.
-- **Parked context:** <kbd>Return</kbd> opens it; <kbd>Tab</kbd> lists its tabs.
+Each **tab** in `bwt` shows its context, the tabs above it, its note, and when you opened and last viewed it. **couldn't load** marks a page that failed.
 
-In `bwt`, each result shows the tab's context and ancestor trail, its note (if Alfred may read notes), and when it was opened and last used. **couldn't load** marks a tab whose page failed to load.
+## What you can do with a tab
 
-## Tab actions
+| Key | Action |
+| --- | --- |
+| <kbd>Return</kbd> | Go to it in Firefox. A parked context opens first. If the tab is gone, its address opens in a new tab |
+| <kbd>Command+Return</kbd> | Copy the address |
+| <kbd>Option+Return</kbd> | Close it |
+| <kbd>Tab</kbd> | See what else you can do: move it with its child tabs, write a note, more information |
 
-On any tab result:
+## Change tabs from Alfred
 
-- <kbd>Return</kbd> switches to the tab in Firefox, opening its context first if it is parked. If the tab has since closed, its URL opens in a new tab.
-- <kbd>Command+Return</kbd> copies the URL.
-- <kbd>Option+Return</kbd> closes the tab.
-- <kbd>Tab</kbd> opens the tab's action menu: **Switch to tab**, **Close tab**, **Move to…** (pick another context; descendants move too), **Add note…** / **Edit note…**, **More info** (opened/last-used times, tree position, note), and **Copy URL**.
+At first, Alfred can only read. The first time you close or move a tab, or write a note, it offers to ask for more. Press <kbd>Return</kbd>, and approve the new code in [**Settings → Tools and agents**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#what-each-tool-can-do) with **Ask first**.
 
-### Making changes from Alfred
+After that, each change shows a code in large type and waits until you [approve it in Firefox](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#approve-a-request). You can let Alfred make some kinds of changes [without asking](https://pimlock.github.io/firefox-context-tree/integrations/actions.md#for-one-tool).
 
-Alfred pairs read-only by default. Closing tabs, moving tabs, and editing notes are write actions: the first time you pick one, Alfred offers to request write access. Press <kbd>Return</kbd>, then approve the new code in [**Settings → Tools and agents**](https://pimlock.github.io/firefox-context-tree/reference/settings.md#what-each-tool-can-do) with **Changes to tabs** set to **Ask first**.
+**What Alfred doesn't show**
 
-Each change runs as a normal [action batch](https://pimlock.github.io/firefox-context-tree/integrations/actions.md). Unless Alfred is allowed to run that action type automatically, Alfred shows a verification code in large type and the change runs once you click **Approve and run now** in Firefox.
-
-**Limitations and scope rules**
-
-- Alfred sees only the contexts you allowed for the `alfred` client. Parked contexts appear only when **Parked contexts too** is enabled, and notes only when **Tab notes** is enabled.
-- Unnamed windows, private windows, and non-web tabs do not appear.
-- URLs omit query strings and fragments, so reopening a closed tab may land on a slightly different page.
+- Contexts you didn't allow. Parked ones need **Parked contexts too**, and notes need **Tab notes**.
+- Unnamed and private windows, and tabs that aren't web pages.
+- The part of an address after `?` or `#`. So a tab that is gone can open a slightly different page.

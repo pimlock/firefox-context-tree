@@ -1891,6 +1891,11 @@ function isReopenedUnloaded(tab) {
 // before anything can move it to another window. Tabs of a returned window can have the IDs of tabs in other windows.
 async function newTabNode(tab, windowId, openedBefore) {
   const stored = await readTabNode(tab);
+  if (copySources.has(tab.id)) {
+    copyPageTitle(copySources.get(tab.id), tab.id);
+    copySources.delete(tab.id);
+    return stored;
+  }
   if (!stored?.id || !isStoredElsewhere(tab.id, stored.id)) return stored;
   const others = (await browser.tabs.query({windowId})).filter(({id}) => openedBefore(id) && !removedTabIds.has(id));
   const source = others[(await readTabNodes(others)).findIndex(node => node?.id === stored.id)];
@@ -1901,18 +1906,102 @@ async function newTabNode(tab, windowId, openedBefore) {
   return own;
 }
 
+// Native ID of each undecided new tab -> {openedAt, value}, with the value that Firefox gave it since.
+const newTabs = new Map();
+const NEW_TAB_WAIT_MS = 10000;
+
+const isUndecided = tabId => undecidedTabs.has(tabId) || overdueTabs.has(tabId);
+
+// Asks whether Firefox has given an undecided new tab the value of the tab it copied. Firefox restores a reopened tab in
+// one go, and only a copy waits for a page. So it is a copy, wherever the original is now, also when that has closed and
+// can still come back. The ID that the copy was first shown and saved with stays. It replaces the original's in Firefox at
+// once, as the copy can close and come back before settleNewTab has its turn.
+async function askNewTabValue(tabId) {
+  // Firefox has no answer for a tab that is moving. storeCachedTabNode asks again after the move.
+  const isWaiting = () => isUndecided(tabId) && !movedTabs.has(tabId);
+  if (!isWaiting()) return;
+  const value = await askStoredNode(tabId).catch(() => undefined);
+  const known = newTabs.get(tabId);
+  if (!isWaiting() || !value?.id || known.value || value.id === cachedTabNode(tabId)?.id) return;
+  known.value = value;
+  await replaceStoredNode(tabId, mergedCopy(tabId));
+}
+
+// What Firefox gave a copy, and what the copy got here meanwhile, from the user or from a read, which comes first.
+function mergedCopy(tabId) {
+  const {openedAt, value} = newTabs.get(tabId);
+  const cached = cachedTabNode(tabId);
+  const own = {...copiedNode(value, openedAt), id: cached?.id ?? assignedTabId(tabId, new Map())};
+  if (!cached) return own;
+  return {
+    ...own,
+    parentId: cached.parentId ?? own.parentId,
+    folded: cached.folded,
+    label: cached.label ?? own.label,
+    note: cached.note || own.note,
+    lastUsedAt: cached.lastUsedAt ?? own.lastUsedAt,
+  };
+}
+
+// Stores an undecided new tab's node once Firefox has given it a value. With `isLast`, nothing more is expected.
+async function settleNewTab(tabId, isLast = false) {
+  await askNewTabValue(tabId);
+  if (!isUndecided(tabId) || movedTabs.has(tabId)) return;
+  const {value} = newTabs.get(tabId);
+  if (!value && !isLast) return;
+  const node = value ? mergedCopy(tabId) : cachedTabNode(tabId);
+  const source = value && cachedTabWithId(value.id);
+  if (source !== undefined) copyPageTitle(source, tabId);
+  undecidedTabs.delete(tabId);
+  overdueTabs.delete(tabId);
+  newTabs.delete(tabId);
+  if (node) await writeTabNode(tabId, node);
+}
+
+// What is written for an undecided tab is stored after a while, in case that Firefox never gets an answer.
+async function storeOverdueTab(tabId) {
+  if (!undecidedTabs.delete(tabId)) return;
+  overdueTabs.add(tabId);
+  const cached = cachedTabNode(tabId);
+  if (cached && !movedTabs.has(tabId)) await writeTabNode(tabId, cached);
+}
+
+browser.tabs.onUpdated.addListener(
+  (tabId, _changes, {url}) => {
+    if (!isUndecided(tabId)) return;
+    void askNewTabValue(tabId).catch(() => {});
+    // Firefox gives a copy its value before the page's address. The empty page before that can be complete much earlier.
+    const isLast = url !== "about:blank";
+    void serialize(() => settleNewTab(tabId, isLast)).catch(() => {});
+  },
+  {properties: ["title", "status", "url"]},
+);
+
+// Tabs that open within this time can come back together with their window, and are then no copies of each other.
+const TOGETHER_MS = 200;
+
 browser.tabs.onCreated.addListener(tab => {
   if (tab.incognito || isReopenedUnloaded(tab)) return;
-  // Tabs that open together, such as those of a returned window, are no copies of each other.
-  const opening = new Set(openingTimes.keys());
+  const now = Date.now();
+  const opening = new Set([...openingTimes].flatMap(([id, time]) => (now - time < TOGETHER_MS ? [id] : [])));
   const previousTabId = tab.previousTabId ?? activeTabs.get(tab.windowId);
   if (tab.active) activeTabs.set(tab.windowId, tab.id);
   openingTimes.set(tab.id, Date.now());
-  readNewTabNode(tab);
+  const openedBefore = id => id < tab.id && !opening.has(id);
+  readNewTabNode(tab, openedBefore);
+  if (undecidedTabs.has(tab.id)) {
+    newTabs.set(tab.id, {openedAt: now, value: null});
+    setTimeout(() => {
+      void serialize(async () => {
+        await settleNewTab(tab.id);
+        await storeOverdueTab(tab.id);
+      }).catch(() => {});
+    }, NEW_TAB_WAIT_MS);
+  }
   void serialize(async () => {
     try {
       const current = await browser.tabs.get(tab.id);
-      let stored = await newTabNode(current, tab.windowId, id => id < tab.id && !opening.has(id));
+      let stored = await newTabNode(current, tab.windowId, openedBefore);
       if (stored?.id) stored = await takeBackId(current, stored);
       await closedParentsLoaded;
       if (closedParents.has(stored?.id)) placeReopened({parents: true});
@@ -2040,6 +2129,7 @@ browser.tabs.onRemoved.addListener((tabId, {windowId, isWindowClosing}) => {
   rememberClosedTab(tabId, node?.id, isWindowClosing);
   forgetAddress(tabId);
   forgetTabNode(tabId);
+  newTabs.delete(tabId);
   placedTabs.delete(tabId);
   forgetPageTitle(tabId);
 });

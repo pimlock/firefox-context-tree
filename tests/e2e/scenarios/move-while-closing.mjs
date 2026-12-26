@@ -1,6 +1,6 @@
 // Firefox reports a closed tab at once, but keeps it in the strip, and counts it in every index, until its closing
 // animation has ended. A move right after such a close, and a large move in which tabs close, still arrive in order (#431).
-// So do a new tab and a copy (#435). A group comes back whose last tabs closed that way (#433, #436), and a context can be
+// So do a new tab and a copy (#435). A group comes back whose last tabs closed that way (#433, #436, #437), and a context can be
 // parked at once (#434).
 export default async function moveWhileClosing(ctx) {
   const {assert, log} = ctx;
@@ -109,6 +109,26 @@ export default async function moveWhileClosing(ctx) {
       const shown = [...(await strip()), "|", ...inGroup, ...groups.map(({title, note}) => `${title}/${note}`)];
       const wanted = ["t0", "t1", "t2", "t3", "t4", "t5", "|", "t2", "t3", "Trip/Kept"];
       check(`a group whose last tab ${who} closed ${wait} ms after the other`, shown, wanted);
+    });
+  }
+
+  // Without the animation, as with reduced motion, the group is gone at once (#437).
+  for (const closed of [[3], [2, 3]]) {
+    await inWindow(6, async ({call, tabs, strip}) => {
+      const {id: groupId} = await call("group.create", {tabIds: closed.map(index => tabs[index].id), title: "Trip"});
+      await call("group.note.set", {groupId, note: "Kept"});
+      await ctx.settle(300);
+      await inFirefox(closeAnimated(closed.map(index => tabs[index].tabId)).replace("animate: true", "animate: false"));
+      await ctx.settle(500);
+      for (const _ of closed) {
+        await call("tab.closed.restore", {latest: true});
+        await ctx.settle(500);
+      }
+      const groups = await call("group.list");
+      const inGroup = (await call("tree.get")).filter(tab => tab.groupId).map(tab => names(tabs, tab));
+      const shown = [...(await strip()), "|", ...inGroup, ...groups.map(({title, note}) => `${title}/${note}`)];
+      const wanted = ["t0", "t1", "t2", "t3", "t4", "t5", "|", ...closed.map(index => `t${index}`), "Trip/Kept"];
+      check(`a group whose ${closed.length} tabs closed without the animation`, shown, wanted);
     });
   }
 

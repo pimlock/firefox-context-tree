@@ -9,7 +9,7 @@ This page is for programmers. To use Context Tree from a script, the [`context-t
 
 Programs, called **clients** here, reach Context Tree through the `context-tree` host. Firefox starts the host over native messaging, and the host listens on a Unix socket. The `context-tree` command, its MCP server and the Alfred workflow all speak this protocol, and you can write your own client.
 
-[`api/v3.schema.json`](https://github.com/pimlock/firefox-context-tree/blob/main/api/v3.schema.json) is the source of truth: a JSON Schema for the envelope, every method's params and result, and the error codes. [`api/README.md`](https://github.com/pimlock/firefox-context-tree/blob/main/api/README.md) describes the transport. This page summarises both.
+[`api/v3.schema.json`](https://github.com/pimlock/context-tree/blob/main/api/v3.schema.json) is the source of truth: a JSON Schema for the envelope, every method's params and result, and the error codes. [`api/README.md`](https://github.com/pimlock/context-tree/blob/main/api/README.md) describes the transport. This page summarises both.
 
 To try a method without writing code, send one raw request and print every reply line:
 

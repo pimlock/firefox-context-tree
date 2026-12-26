@@ -5,7 +5,7 @@
   "description": "__MSG_extensionDescription__",
   "default_locale": "en",
   "author": "Piotr Mlocek",
-  "homepage_url": "https://pimlock.github.io/firefox-context-tree/",
+  "homepage_url": "https://pimlock.github.io/context-tree/",
   "icons": {
     "48": "icon.svg",
     "96": "icon.svg"
@@ -13,7 +13,7 @@
   "browser_specific_settings": {
     "gecko": {
       "id": "context-tree@pimlock.github.io",
-      "update_url": "https://pimlock.github.io/firefox-context-tree/updates.json",
+      "update_url": "https://pimlock.github.io/context-tree/updates.json",
       "strict_min_version": "140.0",
       "data_collection_permissions": {
         "required": [

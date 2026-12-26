@@ -7,7 +7,7 @@ import {execFileSync} from "node:child_process";
 import {chmodSync, copyFileSync, mkdirSync, readFileSync, rmSync, writeFileSync} from "node:fs";
 import {join} from "node:path";
 
-const SCRIPT = "curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh";
+const SCRIPT = "curl -fsSL https://pimlock.github.io/context-tree/install.sh | sh";
 const EXPECTED = {
   linux: {
     notInstalled: SCRIPT,

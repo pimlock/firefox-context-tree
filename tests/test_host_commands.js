@@ -11,7 +11,7 @@ const {createFirefox, loadBackground, loadScript, settle} = require("./helpers/f
 const {fakeI18n} = require("./helpers/i18n");
 const {fakePort} = require("./helpers/native");
 
-const INSTALL_SCRIPT = "curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh";
+const INSTALL_SCRIPT = "curl -fsSL https://pimlock.github.io/context-tree/install.sh | sh";
 const read = file => readFileSync(join(__dirname, "..", file), "utf8");
 
 function hostCommands(platform) {

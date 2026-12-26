@@ -58,7 +58,7 @@ context-tree setup --browser chromium   # Chromium
 On Linux, Settings gives the install script the browser too, so that it registers only that one:
 
 ```sh
-curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh -s -- --browser chrome   # or chromium
+curl -fsSL https://pimlock.github.io/context-tree/install.sh | sh -s -- --browser chrome   # or chromium
 ```
 
 After the install script, use `~/.local/bin/context-tree`. If the command rejects `--browser`, it is older than the

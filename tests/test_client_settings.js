@@ -794,7 +794,7 @@ test("the switch turns the connection off while it is still being turned on", as
 });
 
 test("on Linux, Settings installs and updates the host with the install script, and gives its path in every command", async () => {
-  const script = "curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh";
+  const script = "curl -fsSL https://pimlock.github.io/context-tree/install.sh | sh";
   const copied = [];
   let listener;
   const browser = {

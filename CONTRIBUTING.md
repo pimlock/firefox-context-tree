@@ -226,6 +226,12 @@ Releases are cut from annotated `vX.Y.Z` tags. `extension/manifest.json` on `mai
 
 Every signed build must keep `browser_specific_settings.gecko.update_url` in `extension/manifest.json` (verified by `tests/test_release.js`).
 
+This repository was called `firefox-context-tree` before. Versions released under that name look for updates at `https://pimlock.github.io/firefox-context-tree/updates.json`, and nothing can change that in an installed copy. The folder `firefox-context-tree/` in the repository [`pimlock/pimlock.github.io`](https://github.com/pimlock/pimlock.github.io) serves that address, with the install script and redirects for the docs. Keep it alive for good, and keep the release that its `updates.json` lists first:
+
+- Never set a custom domain on that site: the old address would redirect to another domain.
+- Never delete that repository or the folder.
+- Never create another repository called `firefox-context-tree`: GitHub's redirects from the old name would stop, and a site in it would replace the old address.
+
 ### Tag via GitHub Actions (recommended)
 
 Run **Actions → Tag release → Run workflow** on `main`:

@@ -4,7 +4,7 @@ import { sidebar } from './src/sidebar.js';
 
 export default defineConfig({
   site: 'https://pimlock.github.io',
-  base: process.env.DOCS_BASE || '/firefox-context-tree',
+  base: process.env.DOCS_BASE || '/context-tree',
   integrations: [
     starlight({
       title: 'Context Tree',
@@ -25,7 +25,7 @@ export default defineConfig({
         {
           icon: 'github',
           label: 'GitHub',
-          href: 'https://github.com/pimlock/firefox-context-tree',
+          href: 'https://github.com/pimlock/context-tree',
         },
       ],
       sidebar,

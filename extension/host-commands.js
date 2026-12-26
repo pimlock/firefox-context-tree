@@ -6,7 +6,7 @@
 // its PATH. chrome/host-commands.js takes this file's place in the Chrome build.
 const HOST_ON_LINUX = typeof navigator !== "undefined" && /^Linux/.test(navigator.platform ?? "");
 const HOST_ON_MAC = typeof navigator !== "undefined" && /^Mac/.test(navigator.platform ?? "");
-const HOST_INSTALL_SCRIPT = "curl -fsSL https://pimlock.github.io/firefox-context-tree/install.sh | sh";
+const HOST_INSTALL_SCRIPT = "curl -fsSL https://pimlock.github.io/context-tree/install.sh | sh";
 const HOST_INSTALL = HOST_ON_LINUX ? HOST_INSTALL_SCRIPT : "brew install pimlock/tap/context-tree";
 const HOST_UPDATE = HOST_ON_LINUX ? HOST_INSTALL_SCRIPT : "brew upgrade context-tree";
 const HOST_PROGRAM = HOST_ON_LINUX ? "~/.local/bin/context-tree" : "context-tree";

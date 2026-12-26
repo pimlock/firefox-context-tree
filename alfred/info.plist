@@ -442,6 +442,6 @@ Changes go through Firefox: unless you auto-approve changes there, Alfred shows 
 	<key>version</key>
 	<string>4.0.0</string>
 	<key>webaddress</key>
-	<string>https://pimlock.github.io/firefox-context-tree/</string>
+	<string>https://pimlock.github.io/context-tree/</string>
 </dict>
 </plist>

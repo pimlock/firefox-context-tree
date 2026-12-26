@@ -37,7 +37,7 @@ checksum:
 release:
   github:
     owner: pimlock
-    name: firefox-context-tree
+    name: context-tree
   # The extension's publish job may create the release first; keep its title and notes.
   mode: keep-existing
   # A re-run of the release workflow uploads the same file names again.
@@ -64,7 +64,7 @@ homebrew_casks:
   - name: context-tree
     binaries: [context-tree]
     directory: Casks
-    homepage: https://pimlock.github.io/firefox-context-tree/
+    homepage: https://pimlock.github.io/context-tree/
     description: Native messaging host, command line and MCP server for the Context Tree Firefox extension
     # `context-tree setup` maps the Caskroom path to the stable <brew prefix>/bin/context-tree link,
     # so the Firefox manifest survives upgrades.

@@ -6,8 +6,8 @@ const assert = require("node:assert/strict");
 const {test} = require("node:test");
 const {createClock, createFirefox, loadBackground, tab} = require("./helpers/firefox");
 
-function setup({contexts = {}, live = []} = {}) {
-  const firefox = createFirefox({contexts, live, clock: createClock(Date.UTC(2026, 2, 1))});
+function setup({contexts = {}, live = [], startPages} = {}) {
+  const firefox = createFirefox({contexts, live, startPages, clock: createClock(Date.UTC(2026, 2, 1))});
   return {firefox, ...loadBackground(firefox)};
 }
 
@@ -1973,12 +1973,104 @@ test("context.create opens a focused window under a new name and rejects invalid
   assert.equal(windowOf(h, reply.result.id), reply.result.windowId);
   assert.equal(h.firefox.windows.get(reply.result.windowId).focused, true);
   assert.equal(h.firefox.windowTabs(reply.result.windowId).length, 1);
-  assert.equal(created.tabs.length, 1);
+  assert.deepEqual(created.tabs, [], "the start page that nobody has used is not saved (#412)");
 
   for (const name of ["work", "", "n".repeat(81)]) {
     assert.equal((await h.request("context.create", {name})).ok, false, JSON.stringify(name));
   }
   assert.equal(h.firefox.windows.size, 2);
+});
+
+for (const startPage of ["about:home", "chrome://browser/content/blanktab.html"]) {
+  test(`a tab moved into a new context closes its ${startPage}, but never a used one (#412)`, async () => {
+    for (const [use, isKept] of [
+      [null, false],
+      [{status: "loading"}, true],
+      [{pinned: true}, true],
+      ["note", true],
+      ["group", true],
+      ["visit", true],
+      ["other", true],
+    ]) {
+      const h = setup({
+        contexts: {now: {id: "now", name: "Now", tabs: [tab("m", null, {active: true}), tab("stay")]}},
+        live: ["now"],
+        startPages: [startPage],
+      });
+      const {id, windowId} = (await h.request("context.create", {name: "Fresh"})).result;
+      const [start] = await liveTree(h, windowId);
+      if (use === "note") await h.request("tab.note.set", {windowId, tabId: start.id, note: "Later"});
+      else if (use === "group") await h.request("group.create", {windowId, tabIds: [start.id], title: "Plans"});
+      else if (use === "other") await fakeOpen(h, windowId, "https://example.com/other");
+      else if (use === "visit") {
+        // A page and right back, before anything reads the window.
+        for (const url of ["https://example.com/page", startPage]) {
+          const item = Object.assign(h.firefox.tabs.get(start.tabId), {url});
+          h.firefox.events.tabs.onUpdated.fire(start.tabId, {url}, structuredClone(item));
+        }
+        await h.idle();
+      } else if (use) Object.assign(h.firefox.tabs.get(start.tabId), use);
+      const reply = await h.request("tab.move", {windowId: windowOf(h, "now"), tabIds: ["m"], contextId: id});
+      assert.equal(reply.ok, true, reply.error);
+      const isOpen = h.firefox.windowTabs(windowId).some(item => item.id === start.tabId);
+      assert.equal(isOpen, isKept, JSON.stringify(use));
+      if (!isKept) assert.deepEqual(saved(h, id), expected([tab("m", null, {active: true})]));
+    }
+  });
+}
+
+test("a blank tab that the user has done something with is saved in its empty context (#412)", async () => {
+  for (const how of ["context.create", "context.open"]) {
+    for (const [use, change] of [
+      ["pinned", (h, params) => h.request("tab.pin", {...params, pinned: true})],
+      [
+        "grouped",
+        ({request}, {windowId, tabId}) => request("group.create", {windowId, tabIds: [tabId], title: "Plans"}),
+      ],
+      ["folded", (h, params) => h.request("tab.fold", {...params, folded: true})],
+      ["noted", (h, params) => h.request("tab.note.set", {...params, note: "Later"})],
+      ["named", (h, params) => h.request("tab.name.set", {...params, name: "Mine"})],
+      [
+        "a parent",
+        (h, {windowId, tabId}) => h.request("tab.open", {windowId, parentId: tabId, url: "https://example.com/child"}),
+      ],
+    ]) {
+      const h = setup({
+        contexts: {
+          now: {id: "now", name: "Now", tabs: [tab("m", null, {active: true}), tab("stay")]},
+          empty: {id: "empty", name: "Empty", tabs: []},
+        },
+        live: ["now"],
+      });
+      const params = how === "context.create" ? {name: "Fresh"} : {contextId: "empty"};
+      const {windowId, id = "empty"} = (await h.request(how, params)).result;
+      const [blank] = await liveTree(h, windowId);
+      const changed = await change(h, {windowId, tabId: blank.id});
+      assert.equal(changed.ok, true, changed.error);
+      const isSaved = () => h.firefox.storage["contexts.v1"][id].tabs.some(node => node.id === blank.id);
+      await h.request("context.save", {windowId});
+      assert.ok(isSaved(), `${how}: ${use}`);
+      if (use === "grouped") assert.equal(h.firefox.storage["contexts.v1"][id].groups[0].title, "Plans");
+      await h.request("tab.move", {windowId: windowOf(h, "now"), tabIds: ["m"], contextId: id});
+      assert.ok(isSaved(), `${how}: ${use}, after a tab moved in`);
+      assert.ok(h.firefox.tabs.has(blank.tabId), `${how}: ${use} stays open`);
+    }
+  }
+});
+
+test("a homepage of the user's own is saved and stays in a new context (#412)", async () => {
+  for (const startPages of [["https://example.com/home"], ["about:home", "https://example.com/home"]]) {
+    const h = setup({
+      contexts: {now: {id: "now", name: "Now", tabs: [tab("m", null, {active: true}), tab("stay")]}},
+      live: ["now"],
+      startPages,
+    });
+    const {id, windowId} = (await h.request("context.create", {name: "Fresh"})).result;
+    const urls = () => h.firefox.storage["contexts.v1"][id].tabs.map(({url}) => url);
+    assert.deepEqual(urls(), startPages);
+    await h.request("tab.move", {windowId: windowOf(h, "now"), tabIds: ["m"], contextId: id});
+    assert.equal(h.firefox.windowTabs(windowId).length, startPages.length + 1);
+  }
 });
 
 test("a failed context.create removes its window and saves nothing", async () => {

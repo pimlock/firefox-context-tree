@@ -270,6 +270,131 @@ export default async function closedAndMovedTabs(ctx) {
     }
   });
 
+  await soft("#412: the start page of a new context", async () => {
+    for (const use of [null, "note", "pin", "group"]) {
+      const {id, windowId} = await call("context.create", {name: `Fresh ${use}`});
+      await until("the start page is there", true, async () => {
+        const tabs = await native(windowId);
+        return tabs.length === 1 && tabs[0].status === "complete";
+      });
+      log("start page", (await native(windowId))[0].url);
+      await ctx.settle(1000);
+      assert.deepEqual((await call("context.get", {contextId: id})).tabs, [], "the start page is not saved");
+      const [start] = await call("tree.get", {windowId});
+      if (use === "note") await call("tab.note.set", {windowId, tabId: start.id, note: "Mine"});
+      if (use === "pin") await call("tab.pin", {windowId, tabId: start.id, pinned: true});
+      if (use === "group") await call("group.create", {windowId, tabIds: [start.id], title: "Plans"});
+      // Without a save by hand: an auto-save has to do it.
+      const isSaved = async () => (await call("context.get", {contextId: id})).tabs.some(tab => tab.id === start.id);
+      if (use) await until(`the start page with a ${use} is saved`, true, isSaved);
+      await ctx.refocus(page);
+      const {n} = await open(["n"]);
+      await call("tab.move", {tabIds: [n.id], contextId: id});
+      const count = async () => (await native(windowId)).length;
+      await until(use ? "a used one stays" : "only the moved tab", use ? 2 : 1, count);
+      assert.equal(await isSaved(), Boolean(use), `saved after a tab moved in: ${use}`);
+      await page.evaluate(win => browser.windows.remove(win), windowId);
+    }
+  });
+  await ctx.refocus(page);
+
+  // The first auto-save has found the untouched page by then, and the next one has to see the change.
+  await soft("#412: the blank tab pinned or folded later", async () => {
+    const lost = [];
+    for (const isNew of [true, false]) {
+      for (const use of ["pin", "fold"]) {
+        for (const wait of [1500, 4000]) {
+          const name = `Late ${isNew} ${use} ${wait}`;
+          const {id, windowId: first} = await call("context.create", {name});
+          let windowId = first;
+          if (!isNew) {
+            await page.evaluate(win => browser.windows.remove(win), first);
+            await until("closed", null, async () => (await contextOf(name)).windowId ?? null);
+            ({windowId} = await call("context.open", {contextId: id}));
+          }
+          await ctx.settle(wait);
+          const [blank] = await call("tree.get", {windowId});
+          if (use === "pin") await call("tab.pin", {windowId, tabId: blank.id, pinned: true});
+          else await call("tab.fold", {windowId, tabId: blank.id, folded: true});
+          await ctx.settle(8000);
+          await page.evaluate(win => browser.windows.remove(win), windowId);
+          await ctx.settle(300);
+          const {tabs} = await call("context.get", {contextId: id});
+          if (tabs.length !== 1 || !(use === "pin" ? tabs[0].pinned : tabs[0].folded)) lost.push(name);
+        }
+      }
+    }
+    assert.deepEqual(lost, []);
+  });
+  await ctx.refocus(page);
+
+  await soft("#429: a tab closes while its branch moves", async () => {
+    const own = await page.evaluate(async url => (await browser.windows.create({url})).id, ctx.pageUrl("first"));
+    const count = 200;
+    await page.evaluate(
+      async (id, size, url) => {
+        const options = {windowId: id, active: false, discarded: true};
+        for (let i = 0; i < size; i++) await browser.tabs.create({...options, url: `${url}${i}`, title: `k${i}`});
+      },
+      own,
+      count + 2,
+      "https://example.com/k",
+    );
+    const tree = await call("tree.get", {windowId: own});
+    const [parent, ...rest] = tree.slice(1);
+    const last = rest.pop();
+    await page.evaluate(
+      async (nodes, parentId) => {
+        const background = await browser.runtime.getBackgroundPage();
+        for (const {tabId} of nodes) {
+          const value = await browser.sessions.getTabValue(tabId, "node");
+          await background.writeTabNode(tabId, {...value, parentId});
+        }
+      },
+      rest,
+      parent.id,
+    );
+    await call("group.create", {windowId: own, tabIds: [last.id], title: "G"});
+    const [group] = await call("group.list", {windowId: own});
+    const closing = [rest[150], rest[10], parent];
+    let left = count + 3;
+    for (const [index, params] of [
+      {targetGroupId: group.id, position: "inside"},
+      {targetId: tree[0].id, position: "after"},
+      {targetGroupId: group.id, position: "inside"},
+    ].entries()) {
+      const moving = call("tab.place", {windowId: own, tabId: parent.id, ...params});
+      await ctx.settle(60);
+      await page.evaluate(id => browser.tabs.remove(id), closing[index].tabId);
+      await moving;
+      left--;
+      await ctx.settle(500);
+      const now = await call("tree.get", {windowId: own});
+      assert.equal(now.length, left, "no other tab is gone");
+      const isIn = tab => tab.groupId !== undefined;
+      const branch = now.filter(tab => rest.some(({id}) => id === tab.id));
+      const wanted = Boolean(params.targetGroupId);
+      assert.equal(branch.filter(tab => isIn(tab) === wanted).length, branch.length, "the branch is together");
+      const order = rest.map(({id}) => id).filter(id => branch.some(tab => tab.id === id));
+      assert.deepEqual(
+        branch.map(({id}) => id),
+        order,
+      );
+      log(`closed while moving: ${index}`, {left, inGroup: wanted});
+      if (index > 1) continue;
+      await call("tab.closed.restore", {windowId: own, latest: true});
+      left++;
+      await ctx.settle(700);
+      const again = await call("tree.get", {windowId: own});
+      const back = again.find(tab => tab.id === closing[index].id);
+      assert.equal(back?.parentId, parent.id, "it comes back into its branch");
+      assert.equal(isIn(back), wanted, "with the branch's group");
+      const place = rest.findIndex(tab => tab.id === back.id);
+      assert.equal(again[again.indexOf(back) - 1].id, rest[place - 1].id, "and at its place");
+    }
+    await page.evaluate(id => browser.windows.remove(id), own);
+  });
+
   await ctx.refocus(page);
   await ctx.shot(page, "end");
   assert.deepEqual(failures, []);

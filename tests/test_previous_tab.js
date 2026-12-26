@@ -4,6 +4,7 @@
 
 const assert = require("node:assert/strict");
 const {test} = require("node:test");
+const {sortContexts} = require("../extension/context-order.js");
 const {createClock, createFirefox, loadBackground, tab} = require("./helpers/firefox");
 
 const node = (id, lastUsedAt = null) => ({id, parentId: null, folded: false, label: null, lastUsedAt, note: ""});
@@ -202,83 +203,108 @@ test("tabs viewed at the same time are told apart by when Firefox last showed th
   assert.equal(h.shown(windowId), "shown");
 });
 
-test("views are recorded in order after the clock was set back (#344)", async () => {
-  const h = setup();
-  const windowId = threeTabs(h);
-  for (const title of ["b", "c", "a"]) await h.view(title);
-  h.firefox.clock.advance(-3600000);
-  await h.view("b");
-  await h.press(windowId);
-  assert.equal(h.shown(windowId), "a", "the tab viewed before the change is still the previous one");
-  await h.view("c");
-  await h.press(windowId);
-  assert.equal(h.shown(windowId), "a");
-  const now = h.firefox.clock.now();
-  const times = h.firefox.windowTabs(windowId).map(item => item.metadata.lastUsedAt);
-  assert.ok(Math.max(...times) <= now, "no tab was viewed in the future");
-});
+const HOUR = 3600000;
+const times = (h, windowId) =>
+  Object.fromEntries(h.firefox.windowTabs(windowId).map(item => [item.metadata.id, item.metadata.lastUsedAt]));
 
-test("the tabs viewed before the clock was set back keep their order (#344)", async () => {
+test("while the clock is behind, the times of tabs viewed before stay, and the key goes back view by view (#420, #344)", async () => {
   const h = setup();
   const windowId = threeTabs(h);
   for (const title of ["c", "b", "a"]) await h.view(title);
-  h.firefox.clock.advance(-3600000);
-  await h.firefox.browser.tabs.create({windowId, url: "https://example.com/d", title: "d"});
-  await h.view("d");
-  const {result} = await h.request("tree.get", {windowId});
-  const byView = result.filter(({title}) => title !== "d").sort((x, y) => y.lastUsedAt - x.lastUsedAt);
-  assert.deepEqual(
-    byView.map(({title}) => title),
-    ["a", "b", "c"],
+  const before = times(h, windowId);
+  h.firefox.clock.advance(-HOUR);
+  await h.view("b");
+  assert.equal(times(h, windowId).c, before.c, "nobody has viewed it since");
+  await h.press(windowId);
+  assert.equal(h.shown(windowId), "a", "the tab viewed before the change is still the previous one");
+  await h.view("b");
+  await h.view("a");
+  await h.press(windowId);
+  assert.equal(h.shown(windowId), "b");
+  const now = h.firefox.clock.now();
+  const {a, b, c} = times(h, windowId);
+  assert.ok(a <= now && b <= now, "viewed since, by the clock as it is");
+  assert.equal(c, before.c);
+  // The clock is right again, and so is the time.
+  h.firefox.clock.advance(HOUR);
+  await h.view("a");
+  const after = times(h, windowId);
+  assert.equal(after.c, before.c);
+  assert.ok(after.a > after.c && after.b > after.c);
+  await h.press(windowId);
+  assert.equal(h.shown(windowId), "b");
+});
+
+test("after the clock was ahead, the key goes back view by view also when it gets to that time again (#344)", async () => {
+  const h = setup();
+  const windowId = threeTabs(h);
+  h.firefox.clock.advance(HOUR);
+  await h.view("c");
+  await h.view("a");
+  h.firefox.clock.advance(-HOUR);
+  await h.view("b");
+  await h.view("a");
+  await h.press(windowId);
+  assert.equal(h.shown(windowId), "b");
+  h.firefox.clock.advance(2 * HOUR);
+  await h.view("a");
+  await h.press(windowId);
+  assert.equal(h.shown(windowId), "b");
+});
+
+test("a background that starts while the clock is behind takes the tabs viewed since for the latest", async () => {
+  const h = setup();
+  const now = h.firefox.clock.now();
+  const {windowId} = h.firefox.openWindow(
+    [page("a", now - 1000, {active: true}), page("old", now + HOUR), page("b", now - 2000), page("c", now - 3000)],
+    {focused: true},
   );
   await h.press(windowId);
-  assert.equal(h.shown(windowId), "a");
+  assert.equal(h.shown(windowId), "b");
+  const {result} = await h.request("palette.tabs", {windowId, recent: true, includeUnnamed: true});
+  assert.equal(result.at(-1).title, "old");
 });
 
-test("a context used after the clock was set back is the latest one (#344)", async () => {
+test("a closed tab that comes back keeps its place among the views", async () => {
+  const h = setup();
+  const windowId = threeTabs(h);
+  for (const title of ["c", "b", "a"]) await h.view(title);
+  await h.firefox.browser.tabs.remove(h.idOf("b"));
+  const {tab: closed} = h.firefox.recentlyClosed[0];
+  await h.firefox.browser.sessions.restore(closed.sessionId);
+  await h.idle();
+  await h.view("a");
+  await h.press(windowId);
+  assert.equal(h.shown(windowId), "b");
+});
+
+test("a context used while the clock is behind comes first, and the others keep their times (#420, #344)", async () => {
   const clock = createClock(Date.UTC(2026, 0, 15, 12));
-  const contexts = Object.fromEntries(["one", "two"].map(id => [id, {id, name: id, tabs: [tab(id)]}]));
-  const firefox = createFirefox({clock, contexts, live: ["one", "two"]});
+  const names = ["one", "two", "three"];
+  const contexts = Object.fromEntries(names.map(id => [id, {id, name: id, tabs: [tab(id)]}]));
+  const firefox = createFirefox({clock, contexts, live: names});
   const h = loadBackground(firefox);
   await h.idle();
-  const windowOf = id => [...firefox.windows.values()].find(win => win.contextId === id).id;
   const use = async id => {
     clock.advance(1000);
-    firefox.events.windows.onFocusChanged.fire(windowOf(id));
+    firefox.events.windows.onFocusChanged.fire([...firefox.windows.values()].find(win => win.contextId === id).id);
     await h.idle();
   };
+  const order = async () => sortContexts((await h.request("context.list")).result, "en", clock.now()).map(({id}) => id);
+  for (const id of ["one", "three", "two"]) await use(id);
+  const before = structuredClone(firefox.storage["contextUsage.v1"]);
+  clock.advance(-HOUR);
   await use("one");
-  await use("two");
-  clock.advance(-3600000);
-  await use("one");
-  const usage = firefox.storage["contextUsage.v1"];
-  assert.ok(usage.one > usage.two, JSON.stringify(usage));
-});
-
-test("the times of parked tabs stay as they are, also when the clock is behind and they seem to be in the future (#404)", async () => {
-  const clock = createClock(Date.UTC(2026, 0, 15, 12));
-  const day = 86400000;
-  const viewed = [1, 30, 365].map(days => tab(`viewed${days}`, null, {lastUsedAt: clock.now() - days * day}));
-  const contexts = {
-    parked: {id: "parked", name: "parked", tabs: viewed},
-    here: {id: "here", name: "here", tabs: [tab("open", null, {active: true})]},
-  };
-  const firefox = createFirefox({clock, contexts: structuredClone(contexts), live: ["here"]});
-  clock.advance(-5 * 365 * day);
-  const h = loadBackground(firefox);
-  await h.idle();
-  const here = [...firefox.windows.values()].find(win => win.contextId === "here").id;
-  await firefox.browser.windows.update(here, {focused: true});
-  for (let time = 0; time < 2; time++) {
-    clock.advance(1000);
-    firefox.events.windows.onFocusChanged.fire(here);
-    await h.idle();
-  }
-  assert.ok([...firefox.tabs.values()][0].metadata.lastUsedAt <= clock.now(), "the tab was used");
-  assert.deepEqual(
-    firefox.storage["contexts.v1"].parked.tabs.map(({lastUsedAt}) => lastUsedAt),
-    viewed.map(({lastUsedAt}) => lastUsedAt),
-  );
+  assert.deepEqual(await order(), ["one", "two", "three"]);
+  const {one, ...others} = firefox.storage["contextUsage.v1"];
+  assert.ok(one <= clock.now());
+  assert.deepEqual(others, {two: before.two, three: before.three});
+  await use("three");
+  assert.deepEqual(await order(), ["three", "one", "two"]);
+  clock.advance(HOUR);
+  await use("three");
+  assert.equal(firefox.storage["contextUsage.v1"].two, before.two);
+  assert.equal((await order())[0], "three");
 });
 
 // Firefox tells about a tab that opens as the current one with two events. The background gets to them some

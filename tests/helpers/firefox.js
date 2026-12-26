@@ -110,6 +110,8 @@ function createFirefox({
   restoreTabsLazily = true,
   reopenedPagesLoad = false,
   sortsStoredKeys = false,
+  // What a new window shows when it gets no address: the user's homepages, by default Firefox's start page.
+  startPages = ["about:home"],
   enforceContainers = false,
   // The data permissions the user granted, or null for a browser that has none: Chrome, and Firefox before 140.
   dataPermissions = ["browsingActivity", "websiteContent"],
@@ -187,6 +189,12 @@ function createFirefox({
       other.index = index;
     });
     events.tabs.onUpdated.fire(item.id, {pinned}, clone(item));
+  }
+
+  // Firefox refuses a whole call when one of its tabs is gone.
+  function requireOpen(ids) {
+    const missing = ids.find(id => !tabs.has(id));
+    if (missing !== undefined) throw new Error(`Invalid tab ID: ${missing}`);
   }
 
   // The tab, or both tabs of its split view, in their order. Firefox moves and groups them as one.
@@ -321,6 +329,7 @@ function createFirefox({
   };
 
   async function moveOne(id, {windowId, index: wanted}) {
+    requireOpen([id]);
     failIf("tabsMove", id, windowId, wanted);
     if (tabs.get(id).splitViewId) return moveSplit([id], windowId, wanted);
     // A tab that would land between the two tabs of a split view goes past it.
@@ -481,7 +490,7 @@ function createFirefox({
         for (const other of windows.values()) other.focused = false;
         const win = {id: ++sequence, incognito: false, type, focused: true, state: "normal", values: {}};
         windows.set(win.id, win);
-        insert(win.id, {url: options.url ?? "about:blank", active: true});
+        for (const [index, url] of [options.url ?? startPages].flat().entries()) insert(win.id, {url, active: !index});
         return clone({...win, values: undefined});
       },
       remove: async id => {
@@ -598,8 +607,7 @@ function createFirefox({
       },
       move: async (moving, options) => {
         if (!Array.isArray(moving)) return moveOne(moving, options);
-        const missing = moving.find(id => !tabs.has(id));
-        if (missing !== undefined) throw new Error(`Invalid tab ID: ${missing}`);
+        requireOpen(moving);
         const splitIds = new Set(moving.map(id => tabs.get(id).splitViewId));
         if (splitIds.size > 1) throw new Error("The simulated tabs.move takes a split view only by itself.");
         if (!splitIds.has(undefined)) {
@@ -619,6 +627,7 @@ function createFirefox({
         return moved.map(({id}) => clone(tabs.get(id)));
       },
       group: async ({tabIds, groupId, createProperties}) => {
+        requireOpen([tabIds].flat());
         const ids = withSplitTabs([tabIds].flat());
         for (const id of ids) if (tabs.get(id).pinned) setPinned(tabs.get(id), false);
         if (groupId === undefined) {
@@ -651,6 +660,7 @@ function createFirefox({
         return groupId;
       },
       ungroup: async tabIds => {
+        requireOpen([tabIds].flat());
         const leaving = Map.groupBy(
           withSplitTabs([tabIds].flat()).filter(id => tabs.get(id).groupId !== undefined),
           id => tabs.get(id).groupId,

@@ -2847,17 +2847,12 @@ function windowName(tab) {
 
 async function loadTabs() {
   const list = await call("palette.tabs", {all: true, includeNotes: true, includeUnnamed: true});
-  // A view in the future goes between the other ones and the tabs that were never viewed.
-  const ahead = tab => Number(isAhead(tab.lastUsedAt));
-  const viewed = tab => Number(tab.lastUsedAt > 0);
   tabs = list
     .map(tab => ({...tab, contextName: windowName(tab)}))
     .sort(
       (a, b) =>
         Number(a.windowId === null) - Number(b.windowId === null) ||
-        viewed(b) - viewed(a) ||
-        ahead(a) - ahead(b) ||
-        (b.lastUsedAt ?? 0) - (a.lastUsedAt ?? 0) ||
+        compareUses(a.lastUsedAt, b.lastUsedAt) ||
         // The current tab has the time at which the one before it was left.
         Number(b.active === true) - Number(a.active === true),
     );

@@ -71,6 +71,19 @@ async function openGroup(windowId, groupId) {
   return group;
 }
 
+// Runs a Firefox call for the tabs. Firefox refuses it when one of them has just closed, and then it is done for the others.
+async function forOpenTabs(tabs, call) {
+  for (let open = tabs; ; ) {
+    try {
+      return await call(open.map(tab => tab.tabId));
+    } catch (error) {
+      const closed = await Promise.all(open.map(tabClosed));
+      if (!closed.includes(true) || !closed.includes(false)) throw error;
+      open = open.filter((_, index) => !closed[index]);
+    }
+  }
+}
+
 // Puts each member ({tabId, groupId}) in its group, or in none. A group that is not open in the window is created from
 // its record in `groups`. Members of one group must already be next to each other, in order. Returns the new ID of each
 // created group by its recorded one.
@@ -240,11 +253,69 @@ function rememberClosedTab(tabId, id, isWindowClosing) {
   }).catch(() => {});
 }
 
+// Tabs that closed while their branch moved go to their place in the `desired` order when they reopen, in its group or in
+// none. This waits for the records that their closing makes.
+function moveClosed(windowId, tabs, desired, groups) {
+  void serialize(async () => {
+    for (const tab of tabs) {
+      moveClosedPlace(windowId, tab.id, desired[desired.indexOf(tab) - 1], Boolean(tab.groupId));
+    }
+    await forgetClosedGroupTabs(new Set(tabs.map(tab => tab.id)));
+    for (const {id: groupId} of groupsOf(tabs, groups)) {
+      const [group] = (await windowGroups(windowId)).filter(item => item.id === groupId);
+      if (group) await rememberClosedGroups([group], tabs, true);
+    }
+  }).catch(() => {});
+}
+
+// Those of the `tabs`, which were grouped together, that closed right before join the group when they reopen.
+async function groupClosed(windowId, tabs, groupId) {
+  const grouped = tabs.map(tab => ({...tab, groupId}));
+  const closed = grouped.filter(tab => removedTabIds.has(tab.tabId));
+  if (closed.length) moveClosed(windowId, closed, grouped, await windowGroups(windowId));
+}
+
+// Moves the tabs of a window from the `tree` order to the `desired` one, as moveInOrder does. When a tab closes meanwhile,
+// the others go on to their places.
+async function reorderTabs(windowId, tree, desired, moving) {
+  const ids = new Set(moving.map(tab => tab.id));
+  const groups = [];
+  const isOpen = tab => !removedTabIds.has(tab.tabId);
+  for (let now = tree, wanted = desired; ; ) {
+    try {
+      const moved = now.filter(tab => ids.has(tab.id));
+      if (await moveInOrder(windowId, now, wanted, moved, groups)) {
+        const closed = desired.filter(tab => ids.has(tab.id) && !isOpen(tab));
+        if (closed.length) moveClosed(windowId, closed, desired, groups);
+        return;
+      }
+    } catch (error) {
+      // Firefox can refuse a closed tab before it reports the close.
+      const closed = Number(/^Invalid tab ID: (\d+)/.exec(error?.message ?? "")?.[1]);
+      if (wanted.some(tab => tab.tabId === closed)) removedTabIds.add(closed);
+      if (wanted.every(isOpen)) throw error;
+    }
+    now = await windowTree(windowId);
+    const open = new Map(now.map(tab => [tab.tabId, tab]));
+    // A tab can also have left for another window.
+    const left = wanted.filter(tab => open.has(tab.tabId));
+    invariant(left.length < wanted.length, "moveFailed", wanted[0].title);
+    wanted = left.map(({tabId, groupId}) => ({...open.get(tabId), groupId}));
+    // One that opened meanwhile stays behind the tab before it.
+    now.forEach((tab, index) => {
+      if (wanted.some(item => item.tabId === tab.tabId)) return;
+      const before = wanted.findIndex(item => item.tabId === now[index - 1]?.tabId);
+      wanted.splice(groupSlot(wanted, before + 1, tab.groupId), 0, tab);
+    });
+  }
+}
+
 // Moves the tabs of a window from the `tree` order to the `desired` one, where some tabs may have a new group. Without
 // groups it moves the fewest tabs; with groups it moves only the `moving` tabs, because a tab that moves alone leaves
 // its group. Firefox removes a group when its last tab leaves, so a group that keeps its tabs moves as one. The two tabs
-// of a split view move as one, and stay next to each other whatever `desired` says.
-async function reorderTabs(windowId, tree, desired, moving) {
+// of a split view move as one, and stay next to each other whatever `desired` says. Returns false, before it has moved
+// them all, when one of the tabs has closed, as the indexes are then wrong. `known` keeps the groups there were at first.
+async function moveInOrder(windowId, tree, desired, moving, known) {
   const wanted = joinSplits(desired);
   const units = new Map(splitUnits(wanted).map(unit => [unit[0].tabId, unit]));
   // Each unit goes by the native ID of its first tab.
@@ -253,7 +324,7 @@ async function reorderTabs(windowId, tree, desired, moving) {
   const from = splitUnits(tree).map(unit => unitOf.get(unit[0].tabId));
   const to = [...units.keys()];
   const grouped = wanted.some(tab => tab.groupId) || tree.some(tab => tab.groupId);
-  const groups = grouped ? await windowGroups(windowId) : [];
+  if (grouped) known.push(...(await windowGroups(windowId)).filter(({id}) => !known.some(group => group.id === id)));
   const ids = new Set(moving.map(tab => unitOf.get(tab.tabId)));
   const groupAfter = new Map(wanted.map(tab => [tab.tabId, tab.groupId]));
   const parted = new Set(
@@ -276,7 +347,9 @@ async function reorderTabs(windowId, tree, desired, moving) {
   // Firefox can end a split view that moves in one call with other tabs. It can also add a tab to the group it lands
   // beside. If that group moves later, the tab must not go with it, so it leaves before the next one moves.
   const isAlone = id => wholeIds.size > 0 || sizes.get(id) > 1;
+  const isClosed = () => tree.some(tab => removedTabIds.has(tab.tabId));
   for (const {ids: keys, groupId, index} of joinedMoves(tabMoves(moves, from, sizes, whole), MOVED_AT_ONCE, isAlone)) {
+    if (isClosed()) return false;
     if (groupId) {
       await browser.tabGroups.move(groupId, {index});
       continue;
@@ -288,7 +361,9 @@ async function reorderTabs(windowId, tree, desired, moving) {
       await browser.tabs.ungroup(tabs.map(tab => tab.tabId));
     }
   }
-  if (grouped) await applyGroups(windowId, wanted, groups);
+  if (isClosed()) return false;
+  if (grouped) await applyGroups(windowId, wanted, known);
+  return true;
 }
 
 // Groups tabs with their branches, at the place of the first one. A tab inside a branch that stays behind moves after
@@ -300,11 +375,9 @@ async function createGroup({windowId, tabIds, includeDescendants = true, title, 
   const details = groupDetails({title, color: color ?? unused});
   const tree = await windowTree(windowId);
   const [first] = targets;
-  const groupId = await browser.tabs.group({
-    createProperties: {windowId},
-    tabIds: targets.map(tab => tab.tabId),
-  });
+  const groupId = await forOpenTabs(targets, ids => browser.tabs.group({createProperties: {windowId}, tabIds: ids}));
   await browser.tabGroups.update(groupId, details);
+  await groupClosed(windowId, targets, groupId);
   if (!first.groupId && first.parentId) {
     const byId = new Map(tree.map(tab => [tab.id, tab]));
     let root = first;
@@ -312,8 +385,11 @@ async function createGroup({windowId, tabIds, includeDescendants = true, title, 
     const grouped = new Set(targets.map(tab => tab.id));
     if (!grouped.has(root.id)) {
       const rest = (await windowTree(windowId)).filter(tab => tab.groupId !== groupId);
-      const end = groupSlot(rest, placementIndex(rest, root.id, "after"));
-      await browser.tabGroups.move(groupId, {index: Math.max(end, rest.filter(tab => tab.pinned).length)});
+      // The tab at the top can have closed meanwhile.
+      if (rest.some(tab => tab.id === root.id)) {
+        const end = groupSlot(rest, placementIndex(rest, root.id, "after"));
+        await browser.tabGroups.move(groupId, {index: Math.max(end, rest.filter(tab => tab.pinned).length)});
+      }
     }
   }
   await gatherBranches(windowId, new Set(targets.map(tab => tab.id)));
@@ -353,11 +429,12 @@ async function addToGroup({windowId, groupId, tabIds, includeDescendants = true}
   const joining = targets.filter(tab => tab.groupId !== groupId);
   if (!joining.length) return {added: 0};
   const before = await windowTree(windowId);
-  await browser.tabs.group({groupId, tabIds: joining.map(tab => tab.tabId)});
+  await forOpenTabs(joining, ids => browser.tabs.group({groupId, tabIds: ids}));
+  await groupClosed(windowId, joining, groupId);
   const added = new Set(joining.map(tab => tab.id));
   const tree = await windowTree(windowId);
   for (const tab of tree.filter(item => added.has(item.id) && item.parentId && !added.has(item.parentId))) {
-    await writeTabNode(tab.tabId, {...tab, parentId: null});
+    await writeOpenTabNode({...tab, parentId: null});
   }
   await keepShownParents(windowId, before, added);
   // The added tabs can come from different places, and can find their children in the group.
@@ -371,7 +448,7 @@ async function removeFromGroup({windowId, tabIds, includeDescendants = true}) {
   if (!chosen.length) return {removed: 0};
   const targets = (await groupTargets(windowId, chosen, includeDescendants)).filter(tab => tab.groupId);
   if (!targets.length) return {removed: 0};
-  await browser.tabs.ungroup(targets.map(tab => tab.tabId));
+  await forOpenTabs(targets, ids => browser.tabs.ungroup(ids));
   // A tab whose parent is outside the group goes back under it.
   await gatherBranches(windowId, new Set(targets.map(tab => tab.id)));
   return {removed: targets.length};
@@ -439,10 +516,10 @@ async function placeTabAtGroup({windowId, tabId, targetGroupId, position}) {
   const desired = [...rest.slice(0, at), ...block.map(tab => ({...tab, groupId})), ...rest.slice(at)];
   await reorderTabs(windowId, tree, desired, block);
   const reparented = (await withStoredParent(node, windowId)).parentId;
-  if (reparented) await writeTabNode(node.tabId, {...node, parentId: null});
+  if (reparented) await writeMovedParent(windowId, node, null);
   const placed = await placeSplitPartner(windowId, tree, node, null);
   if (reparented || node.groupId !== groupId) await keepShownParents(windowId, tree, placed);
-  if (node.groupId !== groupId || tree.some(tab => tab.pinned)) await gatherBranches(windowId, new Set([node.id]));
+  if (node.groupId !== groupId || tree.some(tab => tab.pinned)) await gatherMoved(windowId, node, placed);
   return {};
 }
 

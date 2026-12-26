@@ -488,6 +488,37 @@ test("the first pages of an empty context are auto-saved", async () => {
   assert.deepEqual(urls(h), ["second"]);
 });
 
+test("an auto-save saves the blank tab of an empty context once the user pins or folds it, however late (#412)", async () => {
+  const actions = {
+    "tab.pin": {pinned: true},
+    "tab.fold": {folded: true},
+  };
+  for (const isNew of [true, false]) {
+    for (const [method, params] of Object.entries(actions)) {
+      for (const wait of [0, 1500, 4000, 60000]) {
+        const what = `${isNew ? "new" : "reopened"}, ${method} after ${wait} ms`;
+        const h = await settled(setup({contexts: {work: {id: "work", name: "Work", tabs: []}}, live: []}));
+        const reply = isNew
+          ? await h.request("context.create", {name: "Fresh"})
+          : await h.request("context.open", {contextId: "work"});
+        const {windowId, id = "work"} = reply.result;
+        h.firefox.events.tabs.onCreated.fire(h.firefox.windowTabs(windowId)[0]);
+        await pass(h, wait);
+        assert.deepEqual(stored(h, id).tabs, [], what);
+        const [blank] = (await h.request("tree.get", {windowId})).result;
+        await h.request(method, {windowId, tabId: blank.id, ...params});
+        await pass(h, 8000);
+        assert.deepEqual(ids(h, id), [blank.id], what);
+        // A second change is saved too.
+        await h.request("tab.note.set", {windowId, tabId: blank.id, note: "Later"});
+        await pass(h, 8000);
+        const [saved] = stored(h, id).tabs;
+        assert.deepEqual([saved.note, saved.pinned, saved.folded], ["Later", !!params.pinned, !!params.folded], what);
+      }
+    }
+  }
+});
+
 test("an empty tab that was opened and closed does not stay saved", async () => {
   const h = await settled(setup());
   const blank = await open(h, "about:newtab");

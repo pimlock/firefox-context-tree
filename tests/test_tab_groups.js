@@ -992,6 +992,195 @@ test("a large branch follows its pinned parent in few calls in a window without 
   }
 });
 
+// What the user sees: each tab with its shown parent and its group's title, in the strip's order.
+async function shownTree(page) {
+  for (let i = 0; i < 3; i++) await page.request("tree.get");
+  const titles = new Map((await page.request("group.list")).map(group => [group.id, group.title]));
+  return (await page.request("tree.get"))
+    .map(
+      ({id, parentId, pinned, groupId}) =>
+        `${id}<${parentId ?? ""}${pinned ? "*" : ""}${groupId ? `:${titles.get(groupId)}` : ""}`,
+    )
+    .join(" ");
+}
+
+for (const [how, method, params, start] of [
+  ["into a group", "tab.place", {tabId: "p", targetGroupId: "G", position: "inside"}],
+  ["out of a group", "tab.place", {tabId: "p", targetId: "a", position: "before"}, "inside"],
+  ["within the window", "tab.place", {tabId: "p", targetId: "z", position: "after"}],
+  ["behind its pinned parent", "tab.pin", {tabId: "p", pinned: true}],
+]) {
+  test(`a large branch that moves ${how} arrives when one tab closes meanwhile (#429)`, async () => {
+    // The tab closes right before one of the calls: a child that has moved, is moving or waits, or another tab.
+    for (const victim of ["c0", "c60", "c120", "c249", "p", "a", "g", "z"]) {
+      if (victim === params.targetId) continue;
+      for (const at of [0, 1, 3]) {
+        const results = [];
+        for (const isMeanwhile of [true, false]) {
+          const page = await largeBranch();
+          const groups = {G: page.groupId};
+          if (start) await page.request("tab.place", {tabId: "p", targetGroupId: page.groupId, position: start});
+          const native = page.firefox.windowTabs(page.windowId).find(item => item.metadata.id === victim).id;
+          const close = () => page.firefox.browser.tabs.remove(native);
+          const {move} = page.firefox.browser.tabs;
+          let calls = 0;
+          page.firefox.browser.tabs.move = async (...args) => {
+            if (isMeanwhile && calls++ === at) await close();
+            return move(...args);
+          };
+          await page.request(method, {...params, ...(params.targetGroupId && {targetGroupId: groups.G})});
+          if (!isMeanwhile) await close();
+          results.push(await shownTree(page));
+        }
+        assert.equal(results[0], results[1], `${victim} closes before call ${at}`);
+      }
+    }
+  });
+}
+
+test("a tab that closed while its branch moved comes back into the branch (#429)", async () => {
+  for (const isOut of [false, true]) {
+    for (const victim of ["c0", "c60", "c120", "c249"]) {
+      for (const at of [0, 1, 3]) {
+        const page = await largeBranch();
+        const inside = {tabId: "p", targetGroupId: page.groupId, position: "inside"};
+        if (isOut) await page.request("tab.place", inside);
+        const {id: native} = page.firefox.windowTabs(page.windowId).find(item => item.metadata.id === victim);
+        const {move} = page.firefox.browser.tabs;
+        let calls = 0;
+        page.firefox.browser.tabs.move = async (...args) => {
+          if (calls++ === at) await page.firefox.browser.tabs.remove(native);
+          return move(...args);
+        };
+        await page.request("tab.place", isOut ? {tabId: "p", targetId: "a", position: "before"} : inside);
+        await shownTree(page);
+        page.firefox.browser.tabs.move = move;
+        await page.request("tab.closed.restore", {latest: true});
+        const branch = ["p<", ...page.names.map(id => `${id}<p`)];
+        const wanted = isOut
+          ? [...branch, "a<", "g<:G", "z<"]
+          : ["a<", "g<:G", ...branch.map(text => `${text}:G`), "z<"];
+        assert.equal(await shownTree(page), wanted.join(" "), `${isOut ? "out" : "in"}: ${victim}, call ${at}`);
+      }
+    }
+  }
+});
+
+test("group commands go on when one of their tabs has just closed (#429)", async () => {
+  for (const [method, params, call, start] of [
+    ["group.create", {tabIds: ["p"], title: "New"}, "group"],
+    ["group.create", {tabIds: ["p"], title: "New"}, "group", "below a"],
+    ["group.add", {tabIds: ["p"], groupId: "G"}, "group"],
+    ["group.remove", {tabIds: ["p"]}, "ungroup", "inside"],
+  ]) {
+    for (const victim of ["p", "c0", "c249", ...(start === "below a" ? ["a"] : [])]) {
+      const results = [];
+      for (const isMeanwhile of [true, false]) {
+        const page = await largeBranch();
+        if (start === "below a") await page.request("tab.place", {tabId: "p", targetId: "a", position: "inside"});
+        else if (start) await page.request("tab.place", {tabId: "p", targetGroupId: page.groupId, position: start});
+        const close = () =>
+          page.firefox.browser.tabs.remove(
+            page.firefox.windowTabs(page.windowId).find(item => item.metadata.id === victim).id,
+          );
+        const original = page.firefox.browser.tabs[call];
+        let isClosed = !isMeanwhile;
+        page.firefox.browser.tabs[call] = async (...args) => {
+          if (!isClosed) {
+            isClosed = true;
+            await close();
+          }
+          return original(...args);
+        };
+        await page.request(method, {...params, ...(params.groupId && {groupId: page.groupId})});
+        if (!isMeanwhile) await close();
+        results.push(await shownTree(page));
+      }
+      assert.equal(results[0], results[1], `${method}: ${victim}`);
+    }
+  }
+});
+
+test("a large branch keeps its order when several of its tabs close at once while it moves (#429)", async () => {
+  for (const isOut of [false, true]) {
+    for (const victims of [
+      ["c10", "c60", "c120"],
+      ["c0", "c1", "c2"],
+      ["c200", "c100", "c3"],
+      ["c40", "a", "c249"],
+    ]) {
+      for (const isAfter of [false, true]) {
+        for (const at of [0, 1, 2, 4]) {
+          const page = await largeBranch();
+          const inside = {tabId: "p", targetGroupId: page.groupId, position: "inside"};
+          if (isOut) await page.request("tab.place", inside);
+          const native = victims.map(
+            id => page.firefox.windowTabs(page.windowId).find(tab => tab.metadata.id === id).id,
+          );
+          const {move, remove} = page.firefox.browser.tabs;
+          let calls = 0;
+          page.firefox.browser.tabs.move = async (...args) => {
+            const isNow = calls++ === at;
+            if (isNow && !isAfter) await remove(native);
+            const moved = await move(...args);
+            if (isNow && isAfter) await remove(native);
+            return moved;
+          };
+          await page.request("tab.place", isOut ? {tabId: "p", targetId: "a", position: "before"} : inside);
+          const branch = ["p", ...page.names].filter(id => !victims.includes(id));
+          const wanted = isOut ? [...branch, "a", "g:G", "z"] : ["a", "g:G", ...branch.map(id => `${id}:G`), "z"];
+          assert.equal(
+            page.nativeStrip(),
+            wanted.filter(id => !victims.includes(id)).join(" "),
+            `${isOut ? "out" : "in"}: ${victims}, ${isAfter}, ${at}`,
+          );
+        }
+      }
+    }
+  }
+});
+
+test("a tab that closed while its branch got grouped comes back into the branch (#429)", async () => {
+  for (const method of ["group.create", "group.add"]) {
+    for (const victim of ["c0", "c120", "c249"]) {
+      const page = await largeBranch();
+      const {id: native} = page.firefox.windowTabs(page.windowId).find(item => item.metadata.id === victim);
+      const {group} = page.firefox.browser.tabs;
+      let isClosed = false;
+      page.firefox.browser.tabs.group = async options => {
+        if (!isClosed) {
+          isClosed = true;
+          await page.firefox.browser.tabs.remove(native);
+        }
+        return group(options);
+      };
+      const target = method === "group.create" ? {title: "New"} : {groupId: page.groupId};
+      await page.request(method, {tabIds: ["p"], ...target});
+      await shownTree(page);
+      await page.request("tab.closed.restore", {latest: true});
+      const title = method === "group.create" ? "New" : "G";
+      const branch = [`p<:${title}`, ...page.names.map(id => `${id}<p:${title}`)].join(" ");
+      assert.ok((await shownTree(page)).includes(branch), `${method}: ${victim}`);
+    }
+  }
+});
+
+test("a parent that closes while its branch moves comes back where the branch went (#429)", async () => {
+  const page = await largeBranch();
+  await page.request("tab.place", {tabId: "p", targetId: "a", position: "inside"});
+  const {id: native} = page.firefox.windowTabs(page.windowId).find(item => item.metadata.id === "p");
+  const {move} = page.firefox.browser.tabs;
+  let calls = 0;
+  page.firefox.browser.tabs.move = async (...args) => {
+    if (calls++ === 2) await page.firefox.browser.tabs.remove(native);
+    return move(...args);
+  };
+  await page.request("tab.place", {tabId: "p", targetGroupId: page.groupId, position: "inside"});
+  await page.request("tab.closed.restore", {latest: true});
+  const branch = ["p<:G", ...page.names.map(id => `${id}<p:G`)];
+  assert.equal(await shownTree(page), ["a<", "g<:G", ...branch, "z<"].join(" "));
+});
+
 test("a large move that fails half way loses no tab, group or parent", async () => {
   const page = await largeBranch();
   const before = await page.parents();

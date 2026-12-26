@@ -71,6 +71,50 @@ test("a close that empties a context tells how many saved tabs are lost, also th
   assert.deepEqual(h.saved("work"), []);
 });
 
+for (const [isCurrent, closesOther] of [
+  [true, false],
+  [false, false],
+  [true, true],
+  [false, true],
+]) {
+  const which = isCurrent ? "current" : "older";
+  const how = closesOther ? ", also when that one closes right after the first save" : "";
+  test(`moving all tabs out of the ${which} one of a context's two windows keeps the other window's tabs saved${how} (#424)`, async () => {
+    const h = await harness();
+    const {firefox} = h;
+    const others = ["x1", "x2"].map(id => tab(id, null, {note: `Note ${id}`, active: id === "x1"}));
+    const {windowId: other} = firefox.openWindow(
+      others.map(node => ({url: node.url, title: node.title, active: node.active, metadata: node})),
+      {contextId: "work"},
+    );
+    // The window that is saved last is the current one.
+    await h.background.request("context.save", {windowId: isCurrent ? h.windowOf("work") : other});
+    // Both windows' tabs are saved, as auto-saves leave them.
+    const main = ["w1", "w2", "w3"].map(id => tab(id));
+    firefox.storage["contexts.v1"].work.tabs = [...main, ...others.map(node => ({...node, active: false}))];
+    const saves = [];
+    const {set} = firefox.browser.storage.local;
+    firefox.browser.storage.local.set = async values => {
+      if (values["contexts.v1"]) saves.push(structuredClone(values["contexts.v1"].work.tabs));
+      await set(values);
+      if (closesOther && saves.length === 1) {
+        await firefox.browser.tabs.remove(firefox.windowTabs(other).map(item => item.id));
+      }
+    };
+    const batch = await h.submit(move("Work", "Home", "w1", "w2", "w3"));
+    const reply = await h.approve(batch);
+    assert.equal(reply.result?.state, "succeeded", JSON.stringify(reply));
+    await h.background.idle();
+    for (const tabs of saves) {
+      for (const {id, note} of others) assert.equal(tabs.find(node => node.id === id)?.note, note, `${id} is saved`);
+      assert.ok(!tabs.some(({url}) => url === "about:blank"), "no blank tab is saved");
+    }
+    assert.deepEqual(h.saved("work").sort(), ["x1", "x2"], "nothing else is saved, also no blank tab");
+    assert.deepEqual(h.saved("home"), ["h1", "w1", "w2", "w3"]);
+    assert.equal(h.windowOf("work"), closesOther ? undefined : other, "the emptied window is closed");
+  });
+}
+
 test("moving one tab of a split view asks to move both (#410)", async () => {
   const h = await harness();
   h.firefox.split(h.native("w1").id, h.native("w2").id);

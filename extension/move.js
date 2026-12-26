@@ -138,6 +138,7 @@ async function moveTabs(
     includeDescendants = false,
     wholeGroup = false,
     onlyListed = false,
+    savesPlaceholder = true,
     targetId,
     position,
   },
@@ -219,7 +220,13 @@ async function moveTabs(
   let placeholder;
   let unfoldedTarget = false;
   try {
-    if (!remaining.length) placeholder = await browser.tabs.create({windowId, url: "about:blank"});
+    if (!remaining.length) {
+      placeholder = await browser.tabs.create({windowId, url: "about:blank"});
+      if (!savesPlaceholder) {
+        const blank = (await windowTree(windowId)).find(tab => tab.tabId === placeholder.id);
+        if (blank) await browser.sessions.setWindowValue(windowId, BLANK_TAB_KEY, blank.id);
+      }
+    }
     if (placementTarget) {
       const at = placementIndex(destinationTree, placementTarget.id, position);
       let pinnedIndex = Math.min(at, pinned);

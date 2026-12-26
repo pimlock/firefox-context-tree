@@ -2165,11 +2165,11 @@ function actionButtons(item) {
   return box;
 }
 
-// The tab's favicon when Firefox reports a safe one, otherwise a page icon.
+// The tab's favicon when it is one of those site-icons.js allows, otherwise a page icon.
 function siteIcon(tab) {
   const box = element("span", "tree-icon");
   box.append(icon("tab"));
-  if (typeof tab.favIconUrl === "string" && /^(https?:|data:image\/|(moz|chrome)-extension:)/i.test(tab.favIconUrl)) {
+  if (typeof tab.favIconUrl === "string" && SHOWN_ICON.test(tab.favIconUrl)) {
     const image = element("img");
     image.alt = "";
     image.decoding = "async";

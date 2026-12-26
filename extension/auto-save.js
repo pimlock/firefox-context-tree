@@ -301,9 +301,15 @@ async function tabsParkingDrops(windowId, context) {
 // Throws unless the user agreed to lose each of those tabs: `agreed` holds the stable IDs of the ones that were shown.
 async function checkParkingDrops(windowId, context, agreed = []) {
   if (!context?.tabs?.length || returningWindows.has(windowId)) return;
-  if (savedWindows.get(windowId)?.contextId !== context.id) await compareWindow(windowId, context, isFirstSave);
+  await isCurrentWindow(windowId, context);
   const lost = (await tabsParkingDrops(windowId, context)).filter(({id}) => !agreed.includes(id));
   invariant(!lost.length, "savedTabsNotOpen", String(lost.length));
+}
+
+// Also looks at a window that no save has looked at yet.
+async function isCurrentWindow(windowId, context) {
+  if (savedWindows.get(windowId)?.contextId !== context.id) await compareWindow(windowId, context, isFirstSave);
+  return savedWindows.get(windowId).isCurrent;
 }
 
 function currentWindow(contextId) {

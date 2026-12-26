@@ -1469,6 +1469,11 @@ async function dispatch({v, method, params = {}} = {}) {
       const win = windows.find(item => item.id === params.windowId);
       invariant(win, "windowNotFound");
       const context = namedContext(items, win, params.name);
+      // Saving an older window would replace what its context has. It only gets the name.
+      if (context.tabs?.length && !(await isCurrentWindow(win.id, context))) {
+        await save(items, context);
+        return {id: context.id, name: context.name, saved: true, tabs: context.tabs.length};
+      }
       const {snapshot, summary} = await capture(context, win.id);
       await save(items, snapshot);
       await browser.sessions.setWindowValue(win.id, WINDOW_KEY, snapshot.id);

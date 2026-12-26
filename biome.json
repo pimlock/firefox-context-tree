@@ -365,6 +365,7 @@
           "isOlderWindow",
           "tabsParkingDrops",
           "checkParkingDrops",
+          "isCurrentWindow",
           "earlierUses",
           "captureChange",
           "withNewerFields",

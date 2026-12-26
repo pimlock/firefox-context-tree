@@ -1439,6 +1439,24 @@ test("parking asks nothing when no saved tab would be lost, or in the context's 
   await ask(both, "context.park", {windowId: older});
 });
 
+test("naming an older window again changes only the name; naming the current one saves its tabs", async () => {
+  const {h, older, later} = await olderWithout();
+  for (const wait of [0, 700]) {
+    await pass(h, wait);
+    const before = structuredClone(stored(h).tabs);
+    assert.ok(before.some(({id}) => id === later));
+    await ask(h, "context.bind", {windowId: older, name: `Trip ${wait}`});
+    assert.equal(stored(h).name, `Trip ${wait}`);
+    assert.deepEqual(stored(h).tabs, before);
+    assert.deepEqual(
+      (await ask(h, "context.list", {windowId: older}))[0].drops.length,
+      1,
+      "it is still an older window",
+    );
+  }
+  assert.ok(ids(h).includes(later));
+});
+
 test("a tab stays saved when its copy moves out of an older window (#403)", async () => {
   const contexts = {
     work: {id: "work", name: "Work", tabs: tree()},

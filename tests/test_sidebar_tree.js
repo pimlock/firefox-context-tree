@@ -2188,6 +2188,26 @@ test("archiving an older window names the saved tabs that would go (#423)", asyn
   assert.deepEqual(structuredClone(sent), [{windowId: 7, contextId: "work", note: "Plan", drops: ["x1", "x2"]}]);
 });
 
+test("renaming a context with the pencil changes only its name", async () => {
+  const page = sidebar({
+    contexts: [{id: "work", windowId: 7, name: "Work", drops: lostTabs(1)}],
+    replies: {"context.rename": ({name}) => ({id: "work", name})},
+  });
+  const get = id => page.document.getElementById(id);
+  page.run("windowId = 7");
+  await page.run("render()");
+  get("rename").onclick();
+  get("name").value = "Trip";
+  get("name").oninput();
+  await page.run("saveContext(false)");
+  const sent = page.messages.filter(({method}) => /^context\.(bind|rename|save)$/.test(method));
+  assert.deepEqual(structuredClone(sent.map(({method, params}) => [method, params])), [
+    ["context.rename", {windowId: 7, contextId: "work", name: "Trip"}],
+  ]);
+  assert.equal(get("status").textContent, "Saved “Trip”.");
+  assert.equal(get("name-form").hidden, true);
+});
+
 test("in an unnamed window the Park button asks for a name, then confirms and parks under it (#112)", async () => {
   const page = sidebar({contexts: [], replies: {"context.park": () => ({saved: true})}});
   const {dialog, answer} = parkDialog(page);

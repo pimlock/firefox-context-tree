@@ -2893,9 +2893,14 @@ async function saveContext(closing) {
   let isStale = false;
   await action(async () => {
     try {
-      const agreed = closing ? parkLossParams(savedContextDrops) : {};
-      const result = await call(closing ? "context.park" : "context.bind", {name, ...agreed});
-      saved = result.saved;
+      if (!closing && savedContextId) {
+        await call("context.rename", {contextId: savedContextId, name});
+        saved = true;
+      } else {
+        const agreed = closing ? parkLossParams(savedContextDrops) : {};
+        const result = await call(closing ? "context.park" : "context.bind", {name, ...agreed});
+        saved = result.saved;
+      }
       if (saved) showNamedStatus(name, mark => (closing ? t("contextParked", mark) : t("sidebarSaved", mark)));
     } catch (error) {
       isStale = error.code === "savedTabsNotOpen";
